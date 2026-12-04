@@ -94,6 +94,10 @@ $om.Invoke($script:list, [object[]]@($mea))
 
 **31. 多窗口测试要把 `USERPROFILE` 指到临时目录。** 窗口登记是全局的（`%USERPROFILE%\.workbuddy\notepad\windows`），直接在真实环境里连开 5 个去测上限淘汰，会把你桌面正在用的记事本一起淘汰掉。测试脚本里先 `$env:USERPROFILE = "$env:TEMP\np-test\home"` 再调用 `np.ps1`，登记目录跟着隔离。注意 GUI 由 WMI 启动、不继承该变量，它退出时删的是真实目录下的同名登记（不存在，无害）。
 
+**32. 点别处退出编辑不能只靠 `Leave`。** WinForms 的 `Label` 不可获得焦点，点它就是焦点原地不动，`txtEdit` 收不到 `Leave`，编辑框会一直挂着（1.4.1 修的正是这个）。凡是「点击即收起」的交互，要在被点的那一侧主动调 `Stop-Edit`（row / dot / × / 列表空白 / 按钮 / `Form.Deactivate`），别指望失焦事件。
+
+**33. 提交后立刻 `RenderAll` 会吃掉当前这一次交互。** `Finish-Edit` 若同步重建行控件，正在派发事件的那个控件会被 `Dispose`：同一次双击的第二下、圆点的 `Click` 都收不到，表现为「改完 A 双击 B 进不去编辑」。用 1ms 定时器（`Request-RenderAll`）延后一拍，等消息处理完再重建；重建后编辑框位置要按新行高重算。
+
 ## 校验脚本改动
 
 改完 `.ps1` 先做语法检查，不要直接跑：
