@@ -1,10 +1,13 @@
 ---
 name: chat-notepad
+slug: chat-notepad
 display_name: 对话记事本
+displayName: 对话记事本
 display_name_en: Conversation Notepad
 description: 对话记事本 —— 在对话旁弹出一个始终置顶、可拖动的 Windows 桌面小窗，实时展示目标、待办清单与完成进度，避免长对话中步骤被消息淹没。当用户说"开启记事本/打开对话记事本/弹出记事本"、抱怨"步骤太多记不住/消息刷过去了/要往上翻"、要求"把待办列出来盯着/记录当前规划/显示做到哪一步"，或在明显多步骤的排查与开发任务中希望实时看到进度时应使用本技能。本技能会启动独立的桌面悬浮窗（非浏览器页面），并在整个对话过程中与 AI 双向同步进度。
 description_zh: 在对话旁弹出置顶可拖动的桌面小窗，实时展示目标、待办与完成进度；AI 每完成一步自动打勾，用户也可在窗口里手动勾选，双向同步。
 description_en: Pop up an always-on-top draggable desktop widget showing the current goal, task checklist and progress in real time, with two-way sync between AI and the user.
+summary: 在对话旁弹出置顶可拖动的桌面小窗，实时显示当前目标、待办清单与完成进度；AI 每完成一步自动打勾，用户也能在窗口里直接勾选，双向同步，长对话里不再需要往回翻。
 examples_zh:
   - "开启对话记事本"
   - "步骤太多了，帮我弹个记事本盯着"
@@ -12,7 +15,7 @@ examples_zh:
 examples_en:
   - "Open the conversation notepad"
   - "Pop up a notepad to track these steps"
-version: 1.0.1
+version: 1.0.2
 author: Kyle
 license: MIT
 agent_created: true

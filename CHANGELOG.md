@@ -2,6 +2,12 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.0.2] - 2026-12-04
+
+### 新增
+
+- frontmatter 补 `slug` / `displayName` / `summary`，满足 SkillHub CLI 与 Agent 发布路径的必填要求（网页发布读 `name` / `display_*`，两套字段并存互不影响）
+
 ## [1.0.1] - 2026-12-04
 
 ### 修复
