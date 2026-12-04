@@ -55,13 +55,17 @@ git clone https://github.com/Kyle9257/chat-notepad.git chat-notepad
 
 ```
 ~/.workbuddy/skills/chat-notepad/
-├── SKILL.md              # 技能规范，AI 读这个
+├── SKILL.md                      # 技能主文件，AI 读这个
 ├── README.md
+├── CHANGELOG.md
 ├── LICENSE
-├── assets/               # 截图与图标，不参与运行
+├── references/                   # 按需加载的详细文档
+│   ├── commands.md               # 完整命令表 + 数据格式
+│   └── troubleshooting.md        # 排障 + 改脚本前必读
+├── assets/                       # 截图与图标，不参与运行
 └── scripts/
-    ├── np.ps1            # 命令行入口
-    └── notepad-gui.ps1   # 悬浮窗本体
+    ├── np.ps1                    # 命令行入口
+    └── notepad-gui.ps1           # 悬浮窗本体
 ```
 
 ### 不装技能也能用
@@ -95,7 +99,7 @@ $np = "$env:USERPROFILE\.workbuddy\skills\chat-notepad\scripts\np.ps1"
 & $np close                    # 关闭窗口
 ```
 
-完整命令见 [SKILL.md](SKILL.md)。
+完整命令表见 [references/commands.md](references/commands.md)。
 
 ## 数据存放
 

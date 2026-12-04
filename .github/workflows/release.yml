@@ -22,6 +22,8 @@ jobs:
           test -f SKILL.md || { echo "缺少 SKILL.md"; exit 1; }
           test -f scripts/np.ps1 || { echo "缺少 scripts/np.ps1"; exit 1; }
           test -f scripts/notepad-gui.ps1 || { echo "缺少 scripts/notepad-gui.ps1"; exit 1; }
+          test -f references/commands.md || { echo "缺少 references/commands.md"; exit 1; }
+          test -f references/troubleshooting.md || { echo "缺少 references/troubleshooting.md"; exit 1; }
           # Windows PowerShell 5.1 需要 UTF-8 BOM，否则中文注释变乱码
           for f in scripts/np.ps1 scripts/notepad-gui.ps1; do
             head -c 3 "$f" | od -An -tx1 | tr -d ' \n' | grep -q '^efbbbf' \
@@ -33,7 +35,7 @@ jobs:
         run: |
           mkdir -p build/chat-notepad
           cp SKILL.md README.md LICENSE CHANGELOG.md build/chat-notepad/
-          cp -r scripts build/chat-notepad/
+          cp -r scripts references build/chat-notepad/
           cd build
           zip -r ../chat-notepad.zip chat-notepad -x '*.DS_Store'
           cd ..

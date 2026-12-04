@@ -15,7 +15,7 @@ examples_zh:
 examples_en:
   - "Open the conversation notepad"
   - "Pop up a notepad to track these steps"
-version: 1.0.2
+version: 1.1.0
 author: Kyle
 license: MIT
 agent_created: true
@@ -25,14 +25,9 @@ agent_created: true
 
 ## 它是什么
 
-一个**独立的 Windows 桌面悬浮窗**（PowerShell + WinForms，无边框、置顶、可拖动、可折叠、DPI 自适应）。它与当前对话通过一份 JSON 文件双向同步：
-
-- AI 更新文件 → 窗口 600ms 内自动刷新
-- 用户在窗口里点圆点 / 加条目 / 写速记 → 文件立刻更新 → AI 下次读取即可看到
+一个**独立的 Windows 桌面悬浮窗**（PowerShell + WinForms，无边框、置顶、可拖动、可折叠、DPI 自适应）。它与当前对话通过一份 JSON 文件双向同步：AI 改文件 → 窗口 600ms 内刷新；用户在窗口里点圆点 / 加条目 / 写速记 → 文件立刻更新 → AI 下次读取就能看到。
 
 **不要用 HTML 页面或浏览器预览替代本技能**，它的核心价值就是常驻桌面的原生悬浮窗。
-
-**平台限制**：仅 Windows（依赖 WinForms 与 WMI）。macOS / Linux 上不要尝试启动，直接告知用户不支持。
 
 ## 何时开启
 
@@ -51,15 +46,17 @@ agent_created: true
 4. **全局只允许一个 `doing`**。`do` 命令会自动把其它 doing 降回 todo。
 5. 任务结束或用户说"关掉"时，执行 `close`。
 
-## 定位脚本
+## 快速开始
 
-本技能根目录下的 `scripts/np.ps1` 是唯一入口。默认安装位置：
+三步，缺一不可。
+
+**第一步，定位脚本。** 唯一入口是 `scripts/np.ps1`，默认位置：
 
 ```powershell
 $np = "$env:USERPROFILE\.workbuddy\skills\chat-notepad\scripts\np.ps1"
 ```
 
-若该路径不存在（装到了 `.codebuddy\skills` 或项目级 `.workbuddy\skills`），按下列顺序探测实际位置后替换：
+路径不存在（装到了 `.codebuddy\skills` 或项目级目录）时按顺序探测，取第一个命中的：
 
 ```powershell
 $np = @(
@@ -70,26 +67,24 @@ $np = @(
 ) | Where-Object { Test-Path $_ } | Select-Object -First 1
 ```
 
-后续命令中的 `$np` 均指该路径。
-
-## 启动
-
-```powershell
-& $np open
-```
-
-返回 `OPENED pid=xxx` 或 `ALREADY_RUNNING pid=xxx`。数据按**当前工作区**隔离，落在 `<工作区>\.workbuddy\notepad\notepad.json`。要指定数据文件就追加 `-Data "绝对路径.json"`（同一份数据只会有一个窗口）。
-
-若执行策略阻止脚本，改用：
+后续命令里的 `$np` 都指这个路径。执行策略阻止脚本时改用：
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File "$np" open
 ```
 
-## 建立规划
+**第二步，开窗并写目标。**
 
 ```powershell
+& $np open
 & $np goal "排查登录接口超时"
+```
+
+`open` 返回 `OPENED pid=xxx` 或 `ALREADY_RUNNING pid=xxx`。数据按**当前工作区**隔离，落在 `<工作区>\.workbuddy\notepad\notepad.json`；要指定数据文件就追加 `-Data "绝对路径.json"`。
+
+**第三步，一次性写入规划。**
+
+```powershell
 & $np addmany @"
 定位超时发生在哪一层
 修复连接池未释放
@@ -97,17 +92,18 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "$np" open
 "@
 ```
 
-`addmany` 按行拆分，第一项自动设为 `doing`。也可用 `& $np add "文本"` 逐条添加。
+`addmany` 按行拆分，第一项自动设为 `doing`。只加一条用 `& $np add "文本"`。
 
-## 推进进度
+## 工作流
 
-```powershell
-& $np done 1        # 第 1 项完成（也可传 id，如 fce6b3）
-& $np do 2          # 第 2 项进行中
-& $np list          # 查看当前状态
-```
+每轮都照这个节拍走，不要跳步：
 
-`list` 输出示例：
+1. 开始时 `goal` + `addmany` 把规划写进去
+2. 每干完一步：`done <刚完成的序号>`，紧接着 `do <下一项的序号>`
+3. 回复用户前 `list`，确认文件里的真实状态
+4. 全部结束后 `close`
+
+`list` 输出固定四段，可直接引用：
 
 ```
 GOAL: 排查登录接口超时
@@ -117,65 +113,35 @@ GOAL: 排查登录接口超时
 PROGRESS: 1/3
 ```
 
-## 命令表
+## 输出约定
 
-| 命令 | 作用 |
+- 进度靠**窗口**呈现，正文里不要复述整张清单，最多一句"第 2 步进行中，还剩 1 步"。
+- 引用条目用序号或 6 位 id（`3803a6`）。序号随列表顺序变化，id 稳定，跨轮次引用 id 更稳。
+- 不要在正文里贴 `list` 的完整原始输出，用户已经能看见窗口。
+- 用户手动勾过的项以 `list` 结果为准，与对话记录冲突时不辩解，按文件状态继续。
+
+## 平台与限制
+
+- **仅 Windows**（依赖 WinForms 与 WMI）。macOS / Linux 不要尝试启动，直接告知用户不支持。
+- 靠 600ms 轮询同步，不是毫秒级实时。
+- 同一份数据只允许一个窗口。
+
+## 失败时怎么办
+
+| 症状 | 处置 |
 |---|---|
-| `open` | 启动悬浮窗（单例） |
-| `list` | 查看目标、清单、进度、窗口状态 |
-| `add "文本"` | 追加一项待办 |
-| `addmany "多行文本"` | 批量追加（换行分隔，首个自动设为进行中） |
-| `goal "文本"` | 设置/更新目标 |
-| `do <序号\|id>` | 标记进行中（自动降级其它 doing） |
-| `done <序号\|id>` | 标记完成 |
-| `todo <序号\|id>` | 退回待办 |
-| `rm <序号\|id>` | 删除一项 |
-| `note "文本"` | 覆盖速记 |
-| `note "+文本"` | 追加速记（保留原内容） |
-| `clear-done` | 清除所有已完成 |
-| `clear` | 全部清空 |
-| `close` | 关闭窗口 |
+| `open` 没反应、窗口没出现 | 看 `%TEMP%\wbnotepad-err.log`；仍不明就创建空文件 `%TEMP%\np-debug-on` 后重启窗口，读 `%TEMP%\np-debug.log` |
+| 窗口显示 `0/1` 或读不到已有条目 | 数据变量被路径变量覆盖的经典症状，见 `references/troubleshooting.md` |
+| 报 `ALREADY_RUNNING` | 正常，窗口已在跑；直接继续 `list` / `goal` / `addmany` |
+| 命令报错但窗口正常 | 以窗口和 `list` 为准，命令失败不必重开窗口 |
+| 脚本被 WMI 拦截 | `np.ps1` 已内置 `Process.Start` 兜底，仍失败则告知用户环境受限 |
+| 窗口卡死、改不动 | `& $np close` 后重新 `open` |
 
-序号从 1 开始，随列表顺序变化；id 是稳定的 6 位字符串，更可靠。
+**任何情况下都不要伪造进度**。改动没验证就说完成了，用户看窗口一眼就会发现不一致。
 
-## 窗口交互
+## 参考资料（按需加载，不要一次全读）
 
-- **单击圆点**：待办 → 进行中 → 完成 循环
-- **输入框 + Enter / + 按钮**：添加新条目
-- **右侧 ×**：删除条目
-- **速记框**：直接输入，自动保存
-- **拖标题栏**：移动（位置自动记住）
-- **`—`**：折叠成一条标题栏；**`×`**：关闭
-- **Esc**：折叠/展开
-
-## 数据文件
-
-`<工作区>\.workbuddy\notepad\notepad.json`：
-
-```json
-{
-  "goal": "当前目标",
-  "steps": [
-    { "id": "fce6b3", "text": "步骤描述", "status": "todo|doing|done" }
-  ],
-  "notes": "速记内容",
-  "updated": "2026-12-04T15:01:00"
-}
-```
-
-急用时可直接用 Write/Edit 改该文件，窗口会自动刷新；但**优先用 `np.ps1` 命令**，避免 JSON 格式错误与并发覆盖。
-
-## 排障
-
-- 窗口没出现：看 `%TEMP%\wbnotepad-err.log`
-- 需要详细诊断：创建空文件 `%TEMP%\np-debug-on`，重启窗口后会写 `%TEMP%\np-debug.log`（排查完删掉）
-- 窗口卡死或改不动：`& $np close` 后重新 `open`
-- WMI 创建进程被拦截：`np.ps1` 已内置 `Process.Start` 兜底路径
-
-## 实现要点（修改脚本前必读）
-
-- **PowerShell 变量名不区分大小写**。脚本里用 `$script:Data` 存路径、`$script:doc` 存数据对象；若把数据变量写回 `$script:data`，两者会互相覆盖，窗口读不到数据并显示 `0/1`。同理，脚本作用域的 `foreach ($s in ...)` 会污染其他单字母变量。
-- **进程必须脱离调用方进程树**。AI 工具在命令结束时清理子进程，`Start-Process` / `wscript` 拉起的窗口会被一起杀掉，所以用 `([wmiclass]'Win32_Process').Create()` 创建，父进程为 WMI 服务。
-- **WinForms 的 `Controls.Add` 后添加的控件在 z-order 更底层**，进度条填充需 `BringToFront()` 才不被底槽盖住。
-- 两个 `.ps1` 必须保存为**带 BOM 的 UTF-8**，否则 Windows PowerShell 5.1 会把中文字面量解析成乱码。
-- 启动参数必须含 `-STA`，WinForms 依赖单线程单元。
+| 文件 | 内容 |
+|---|---|
+| `references/commands.md` | 完整命令表、`list` 输出、数据文件 JSON 格式、序号与 id 的区别 |
+| `references/troubleshooting.md` | 排障细节，以及**修改脚本前必读**的实现要点（变量名冲突、进程脱离、BOM、z-order 等） |
