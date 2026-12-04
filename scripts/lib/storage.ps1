@@ -1,0 +1,99 @@
+﻿# 数据层：JSON 读写、原子写、内容哈希。
+# 由 np.ps1 与 GUI 共同 dot-source；依赖调用方提供 $script:Data（数据文件绝对路径）。
+
+# 原子写：先写同目录临时文件，再整体替换目标。
+# 直接 WriteAllText 会让对端轮询读到半截 JSON，渲染成空清单。
+function Write-FileAtomic([string]$Path, [string]$Text) {
+    $enc = New-Object System.Text.UTF8Encoding($false)
+    $tmp = "$Path.{0}.tmp" -f ([guid]::NewGuid().ToString('N').Substring(0, 8))
+    [System.IO.File]::WriteAllText($tmp, $Text, $enc)
+    for ($i = 0; $i -lt 8; $i++) {
+        try {
+            if (Test-Path -LiteralPath $Path) {
+                [System.IO.File]::Replace($tmp, $Path, $null, $false)
+            } else {
+                [System.IO.File]::Move($tmp, $Path)
+            }
+            return
+        } catch {
+            Start-Sleep -Milliseconds (25 * ($i + 1))
+        }
+    }
+    try { [System.IO.File]::WriteAllText($Path, $Text, $enc) }
+    finally { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
+}
+
+function New-EmptyData {
+    return [pscustomobject]@{ goal = ''; steps = @(); notes = '' }
+}
+
+# 容错读取：坏 JSON / 空文件 / 缺字段都返回空清单，不抛异常
+function Get-NotepadData {
+    $d = New-EmptyData
+    if (-not (Test-Path -LiteralPath $script:Data)) { return $d }
+    try {
+        $raw = [System.IO.File]::ReadAllText($script:Data, [System.Text.Encoding]::UTF8)
+        if ([string]::IsNullOrWhiteSpace($raw)) { return $d }
+        $o = $raw | ConvertFrom-Json
+        if ($null -ne $o.goal)  { $d.goal  = [string]$o.goal }
+        if ($null -ne $o.notes) { $d.notes = [string]$o.notes }
+        $arr = @()
+        foreach ($s in @($o.steps)) {
+            if ($null -eq $s) { continue }
+            if ([string]::IsNullOrWhiteSpace([string]$s.text)) { continue }
+            $st = [string]$s.status
+            if ($st -notin @('todo', 'doing', 'done')) { $st = 'todo' }
+            $sid = [string]$s.id
+            if ([string]::IsNullOrWhiteSpace($sid)) {
+                $sid = [guid]::NewGuid().ToString('N').Substring(0, 6)
+            }
+            $arr += [pscustomobject]@{ id = $sid; text = [string]$s.text; status = $st }
+        }
+        $d.steps = $arr
+    } catch { }
+    return $d
+}
+
+# 序列化时排除 updated 时间戳，否则每次保存哈希都变，轮询会误判成外部改动
+function Get-DataHash($d) {
+    try {
+        $steps = @($d.steps | ForEach-Object {
+            [pscustomobject]@{
+                id = [string]$_.id; text = [string]$_.text; status = [string]$_.status
+            }
+        })
+        $canonical = [pscustomobject]@{
+            goal  = [string]$d.goal
+            steps = $steps
+            notes = [string]$d.notes
+        } | ConvertTo-Json -Depth 6 -Compress
+        $bytes = [System.Text.Encoding]::UTF8.GetBytes($canonical)
+        $sha = [System.Security.Cryptography.SHA256]::Create()
+        try { return [BitConverter]::ToString($sha.ComputeHash($bytes)).Replace('-', '') }
+        finally { $sha.Dispose() }
+    } catch { return '' }
+}
+
+function Save-NotepadData($d) {
+    $obj = [pscustomobject]@{
+        goal    = [string]$d.goal
+        steps   = @($d.steps)
+        notes   = [string]$d.notes
+        updated = (Get-Date).ToString('s')
+    }
+    $json = ConvertTo-Json -InputObject $obj -Depth 6
+    Write-FileAtomic $script:Data $json
+    # 立即登记本次写入的内容哈希，轮询比对相同就跳过，避免一次点击渲染两遍
+    $script:dataHash = Get-DataHash $d
+}
+
+function Resolve-Index([string]$key) {
+    $d = Get-NotepadData
+    if (@($d.steps).Count -eq 0) { return $null }
+    foreach ($s in $d.steps) { if ($s.id -eq $key) { return $s } }
+    $n = 0
+    if ([int]::TryParse($key, [ref]$n)) {
+        if ($n -ge 1 -and $n -le @($d.steps).Count) { return $d.steps[$n - 1] }
+    }
+    return $null
+}

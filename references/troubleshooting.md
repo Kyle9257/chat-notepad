@@ -7,6 +7,7 @@
 3. **窗口在但读不到数据**（标题显示 `0/1` 而文件里有条目）—— 见下面「变量名冲突」。
 4. **窗口卡死或改不动** —— `& $np close` 后重新 `open`。
 5. **WMI 创建进程被拦截** —— `np.ps1` 已内置 `Process.Start` 兜底路径，仍失败就是环境策略限制，如实告知用户。
+6. **`close` 返回 `CLOSED_FORCED`** —— 窗口线程卡在某个事件里没退出来（常见于对话框未关、剪贴板被占用）。强杀后 `.pos` 没写入，重新打开会回到上一次的尺寸与位置。
 
 日志与临时文件位置：
 
@@ -28,9 +29,47 @@
 
 **5. 启动参数必须含 `-STA`。** WinForms 依赖单线程单元，缺了会报线程模式错误。
 
-**6. 数据同步是轮询，不是文件监听。** 窗口每 600ms 比对一次 `notepad.json` 的修改时间。写文件时要保证**原子性**：先写临时文件再 `Move-Item` 覆盖，避免窗口读到半截 JSON。
+**6. 数据同步是轮询，不是文件监听。** 窗口每 600ms 比对一次 `notepad.json` 的修改时间。两个脚本写入时都走 `Write-FileAtomic`：先写同目录临时文件，再 `File.Replace` 整体替换，失败重试 8 次后才退回直接覆盖。**不要改回 `WriteAllText` 直接覆盖**，窗口会读到半截 JSON 并把清单渲染成空。
 
 **7. 速记框的滚动条不要常显。** 用 `TextRenderer.MeasureText(..., WordBreak)` 量文本高度，溢出才切 `ScrollBars = 'Vertical'`。**只在失焦和外部刷新时判断，不要在 `TextChanged` 里调** —— 改 `ScrollBars` 会重排，输入过程中调用会让光标跳动。
+
+**8. 尺寸一律走 `S()`，不要硬编码像素。** `S()` = 逻辑值 × 系统 DPI × 用户字号系数。布局全部集中在 `Apply-Layout`，按窗口当前宽高算：上下固定区先算，中间剩余空间按 0.58 / 0.42 分给待办列表和速记框。改布局只改 `Apply-Layout`，别在别处 `SetBounds`。字号用 `pt`，不要乘 DPI —— 系统已经按 DPI 换算了，重复乘会双重放大。
+
+**9. 无边框窗口的缩放手柄靠 `WM_NCLBUTTONDOWN`。** 做法是放几个贴着右 / 下 / 右下边的窄 Panel，`MouseDown` 时发 `SendMessage(hwnd, 0xA1, HTxxx, lParam)`。**lParam 必须传屏幕坐标**（`X | Y<<16`），传 0 会让窗口按错误偏移跳动。HT 值：右 `11`、下 `15`、右下 `17`、拖标题 `2`。
+
+**10. 程序化改窗口尺寸要抑制 `Resize` 回调。** 折叠、展开、改字号都会设 `form.Size`，`Resize` 里又会把当前尺寸写回 `$script:W/H` 并重排，来回打架。统一用 `$script:suppressResize` 包住。
+
+**11. 改尺寸时不要每帧重建行控件。** `Resize` 里只调 `Apply-Layout`，再用 160ms 的防抖定时器停顿后 `Render` 一次。否则拖窗口会卡成幻灯片。
+
+**12. 编辑和拖动期间要挂起轮询。** 用户在改某条文字时，`Get-Data` 会把他没保存的内容冲掉。`Check-External` 里只要 `$script:editing` 或 `$script:dragging` 为真就直接返回，**并且不消费修改时间戳**，等停手后下一轮自然补上外部改动。
+
+**13. 单击条目文字不要切状态。** 文字区同时承担双击编辑和拖动排序，单击切状态会让双击先触发两次单击、状态连翻两格。切状态只留给左侧圆点。
+
+**14. 行 Panel 也要设 `Tag = id`。** 右键菜单靠 `ContextMenuStrip.SourceControl.Tag` 定位条目；只给圆点和文字设 Tag 的话，右键点在行的空白处会取不到 id，菜单打不开。
+
+**15. 关闭走哨兵文件，不要直接 `Stop-Process`。** `np.ps1 close` 写 `notepad.json.close`，窗口轮询到后自己 `Close()`，`FormClosing` 里才能保存界面状态、清 pid。直接强杀会丢掉位置和尺寸。
+
+**16. 拖动排序的鼠标捕获要自己管。** Label 不会自动捕获鼠标，拖动中鼠标离开控件就收不到 `MouseMove`。`MouseDown` 里 `$this.Capture = $true`，`MouseUp` 里放开。
+
+**17. 调色板 / 字体这类「大写短名」全局变量，最容易被 `foreach ($c in ...)` 打掉。** v1.2.0 的窗口文字全黑就是这个原因：`Render` 里 `foreach ($c in @($list.Controls))` 之后，脚本级 `$C` 调色板被替换成最后一个控件对象，`Cl $C.Fg` 取到 `$null`，`ColorTranslator.FromHtml('')` 返回 `Color.Empty`。而 `Control.ForeColor = Color.Empty` 的语义是**继承父级**，父级也是空，最终回落到系统 `ControlText`（黑色）——于是深色背景上全是黑字，行背景因为同样继承而「看起来正常」，掩盖了问题。现在的写法是调色板叫 `$Pal`、循环变量叫 `$ctl`，两者都不与任何单字母变量重名。**排查这类问题不要靠猜**：给窗口加个控件快照（`%TEMP%\np-dump-on` 哨兵文件存在时，每秒把每个控件的 `BackColor` / `ForeColor` / `Font` / 尺寸写进 `%TEMP%\np-dump.txt`），一眼就能看出是「颜色算错了」还是「布局算错了」。
+
+**18. 条目行高要按文字实测，不能固定。** 行长文本用 `TextRenderer.MeasureText(text, font, (New-Object Drawing.Size(txW, 900)), TextFormatFlags::WordBreak)` 量高度，行高 = `max(24, 高度 + 10)`。**同时把 `AutoEllipsis` 关掉**：它一旦为 `$true`，Label 就强制单行，长文字直接变省略号，行高再多也没用。行高不固定以后，拖动排序不能再按 `idx = y / RowH` 算索引，要按每行实际高度累加、越过行中线才算换位（`$script:rowHMap` 存 id → 行高）。
+
+**19. 行宽要给滚动条留位置。** 列表用了 `AutoScroll`，竖向滚动条出现时会吃掉约 17px。行宽如果按「列表宽 - 14」算，就会出现横向滚动条，把最后一行盖住一半——用户看到的就是「待办没显示完、被挡住了」。现在行宽是「列表宽 - 26」，滚动条出现也不触发横向滚动。
+
+**20. 滑动条出现后 `AutoScrollPosition` 是负值。** 拖动排序时 `logicalY = PointToClient(鼠标).Y - $list.AutoScrollPosition.Y`，少减这一项，滚动过之后插入线位置会整体偏下。v1.3.0 改成自绘滚动条后不再有 `AutoScrollPosition`，直接 `logicalY = PointToClient(鼠标).Y + $script:scrollOffset`。
+
+**21. 原生滚动条改不了颜色。** `Panel.AutoScroll` 画的是系统滚动条，在深色窗体上就是亮白一条，`BackColor` / `ForeColor` 都管不到。自绘方案：`list` 只当视口（`AutoScroll = $false`），所有行放进 `content` 子面板，滚动时改 `content.Top = -offset`；右侧再叠一个 8px 深色轨道 + 灰色滑块。**z-order 是反的**：`Controls.Add` 后加的在上层，所以必须先加 `content` 再加 `scroll`，否则滚动条会被内容盖住。
+
+**22. 整表重绘的代价是双份的。** 点一次圆点原本会 `Render()` 两遍：本地 `Set-StatusById` 调一遍，原子写改了文件时间戳，600ms 轮询又调一遍。改法有两条，缺一不可：
+- **内容哈希代替文件时间戳**：`Get-DataHash` 只序列化 `goal / steps / notes`（排除 `updated` 时间戳，否则每次保存哈希都变）。`Save-NotepadData` 写完立即登记哈希，轮询算出来相同就跳过。
+- **增量渲染**：`RenderAll()` 只在数量 / 顺序 / 文字变化时重建控件；`Sync-FromDisk` 先用 `Get-StepSignature`（id + text 序列）判断结构，纯状态切换则调 `RenderRow($changedIds)`，只改那几行的背景 / 圆点 / 文字样式。注意设 `doing` 会把原 `doing` 降回 `todo`，受影响的是**两行**，别只传目标 id。
+
+控件引用存在 `$script:rowCtl[$id] = @{row; dot; text; del}`。诊断快照的 `STATE` 行会输出 `all=N row=M` 两个计数，实测一次状态切换应该 `row+1` 或 `row+2`、`all` 不动 —— 这是判断增量是否生效最直接的证据。
+
+**23. 拆文件后用 dot-source 共享 `$script:` 作用域。** 实测验证过：`. .\b.ps1` 之后，a.ps1 与 b.ps1 的函数读写 `$script:X` 指向同一份值，裸 `$X` 在顶层也能读到。但有个坑：**被抽走的模块里不能留顶层执行语句**。v1.3.0 拆分时把 `layout.ps1` 里原有的顶层 `Update-FormRegion` 一起带过去了，而 layout 在窗体创建之前就被 dot-source，`$form` 尚不存在 → 启动即报「找不到属性 Region」。所有依赖控件的顶层调用都要留在 `main.ps1` 的启动段。另外 `param()` 只能出现在最外层包装脚本 `notepad-gui.ps1`，被 dot-source 的模块不能再声明参数。
+
+**24. 放大字号要连控件尺寸一起改。** 只把 `fBody` 从 9pt 改到 10.5pt，行高/标题栏/按钮高度不变会挤成一团。v1.3.0 的配套值：默认窗口 480×680、最小 360×460、`barH` 40、`pad` 14、行高基准 32、添加行 28、底部按钮 28。`theme.ps1` 管字号，`layout.ps1` 管位置，`tasklist.ps1` 管行内尺寸，三处要一起动。
 
 ## 校验脚本改动
 
@@ -42,4 +81,6 @@ $errs = $null; $tk = $null
 if ($errs.Count -gt 0) { $errs | ForEach-Object { "L$($_.Extent.StartLineNumber): $($_.Message)" } } else { "SYNTAX OK" }
 ```
 
-改完要验证三件事：窗口能打开、`list` 能读到已有条目、窗口里点击圆点能改状态。
+改完要验证这几件事：窗口能打开（进程存活、`%TEMP%\wbnotepad-err.log` 里只有 `BOOT` / `EXIT normally`）、`list` 能读到已有条目、圆点能改状态、`.pos` 写完是六段。
+
+`.pos`、`.pid`、`.close` 都在数据文件同目录，排查完记得别提交进仓库。

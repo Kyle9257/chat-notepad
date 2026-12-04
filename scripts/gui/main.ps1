@@ -1,0 +1,617 @@
+﻿# GUI 主入口：由 notepad-gui.ps1 dot-source。
+# 业务函数分别在 theme / layout / tasklist / scrollbar 模块中。
+
+$ErrorActionPreference = 'Stop'
+
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type -AssemblyName System.Drawing
+
+Add-Type @'
+using System;
+using System.Runtime.InteropServices;
+public class NpWin32 {
+    [DllImport("user32.dll")] public static extern bool ReleaseCapture();
+    [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr hWnd, int Msg, int wParam, int lParam);
+    [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+}
+'@
+
+# 右键菜单的深色配色。编译失败不影响窗口本体，降级为系统默认配色。
+$script:menuRenderer = $null
+try {
+    Add-Type -ReferencedAssemblies 'System.Windows.Forms', 'System.Drawing' -TypeDefinition @'
+using System.Drawing;
+using System.Windows.Forms;
+public class NpMenuColors : ProfessionalColorTable {
+    static readonly Color Bg = ColorTranslator.FromHtml("#2B2F35");
+    public override Color ToolStripDropDownBackground { get { return Bg; } }
+    public override Color MenuItemSelected { get { return ColorTranslator.FromHtml("#3A4048"); } }
+    public override Color MenuItemBorder { get { return ColorTranslator.FromHtml("#4C9AFF"); } }
+    public override Color ImageMarginGradientBegin { get { return Bg; } }
+    public override Color ImageMarginGradientMiddle { get { return Bg; } }
+    public override Color ImageMarginGradientEnd { get { return Bg; } }
+    public override Color MenuBorder { get { return ColorTranslator.FromHtml("#454B54"); } }
+    public override Color SeparatorDark { get { return ColorTranslator.FromHtml("#3A4048"); } }
+    public override Color SeparatorLight { get { return Bg; } }
+}
+'@
+    $ct = New-Object NpMenuColors
+    $script:menuRenderer = New-Object System.Windows.Forms.ToolStripProfessionalRenderer($ct)
+} catch { $script:menuRenderer = $null }
+
+[NpWin32]::SetProcessDPIAware() | Out-Null
+[System.Windows.Forms.Application]::EnableVisualStyles()
+
+# ---------------- 路径与模块 ----------------
+if ([string]::IsNullOrWhiteSpace($Data)) {
+    $Data = Join-Path $env:USERPROFILE '.workbuddy\notepad\notepad.json'
+}
+$script:Data = [System.IO.Path]::GetFullPath($Data)
+$dir = Split-Path -Parent $script:Data
+if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
+
+$script:pidFile   = "$($script:Data).pid"
+$script:stateFile = "$($script:Data).pos"
+$script:closeFlag = "$($script:Data).close"
+$script:enc0 = New-Object System.Text.UTF8Encoding($false)
+# 尽早写 pid，便于 np.ps1 判断窗口是否存活
+[System.IO.File]::WriteAllText($script:pidFile, [string]$PID, $script:enc0)
+$script:SkillDir = Split-Path -Parent $PSScriptRoot
+
+. (Join-Path $script:SkillDir 'lib\storage.ps1')
+. (Join-Path $script:SkillDir 'lib\ipc.ps1')
+. (Join-Path $PSScriptRoot 'theme.ps1')
+. (Join-Path $PSScriptRoot 'scrollbar.ps1')
+. (Join-Path $PSScriptRoot 'tasklist.ps1')
+. (Join-Path $PSScriptRoot 'layout.ps1')
+
+# ---------------- 界面状态（位置 / 尺寸 / 折叠 / 缩放） ----------------
+# 格式 x,y,w,h,collapsed,zoom；兼容旧版 x,y 两段。
+$script:posX = $null; $script:posY = $null
+$script:W = 0; $script:H = 0
+$script:collapsed = $false
+$script:suppressResize = $false
+
+if (Test-Path $script:stateFile) {
+    try {
+        $parts = ([System.IO.File]::ReadAllText($script:stateFile)).Split(',')
+        if ($parts.Count -ge 2) {
+            $px = 0; $py = 0
+            if ([int]::TryParse($parts[0].Trim(), [ref]$px) -and [int]::TryParse($parts[1].Trim(), [ref]$py)) {
+                $script:posX = $px; $script:posY = $py
+            }
+        }
+        if ($parts.Count -ge 6) {
+            $tw = 0; $th = 0
+            if ([int]::TryParse($parts[2].Trim(), [ref]$tw) -and [int]::TryParse($parts[3].Trim(), [ref]$th)) {
+                $script:W = $tw; $script:H = $th
+            }
+            $script:collapsed = ($parts[4].Trim() -eq '1')
+            $tz = 0.0
+            if ([double]::TryParse($parts[5].Trim(), [System.Globalization.NumberStyles]::Float, $script:inv, [ref]$tz)) {
+                if ($tz -ge 0.8 -and $tz -le 1.8) { $script:Zoom = $tz }
+            }
+        }
+    } catch { }
+}
+if ($script:Zoom -ne 1.0) { Build-Fonts }
+
+# 旧默认尺寸视为「没手动改过」，迁移到当前默认
+if ($script:Zoom -eq 1.0 -and $script:W -gt 0 -and $script:W -le [int](425 * $script:DpiScale)) { $script:W = 0 }
+if ($script:H -gt 0 -and $script:H -le [int](585 * $script:DpiScale)) { $script:H = 0 }
+if ($script:W -le 0) { $script:W = S 480 }
+if ($script:H -le 0) { $script:H = S 680 }
+$script:W = [Math]::Max($script:W, (S 360))
+$script:H = [Math]::Max($script:H, (S 460))
+
+$script:HMin = S 38
+$script:Grip = S 8
+
+# ---------------- 窗体 ----------------
+$form = New-Object System.Windows.Forms.Form
+$form.FormBorderStyle = 'None'
+$form.StartPosition   = 'Manual'
+$form.Size            = New-Object System.Drawing.Size($script:W, $script:H)
+$form.BackColor       = Cl $Pal.Bg
+$form.TopMost         = $true
+$form.ShowInTaskbar   = $false
+$form.MinimizeBox     = $false
+$form.MaximizeBox     = $false
+$form.Text            = '对话记事本'
+$form.KeyPreview      = $true
+$form.MinimumSize     = New-Object System.Drawing.Size((S 320), (S 400))
+$script:form = $form
+
+# 初始位置：默认贴右上，有记忆则恢复（越界自动丢弃）
+$wa = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+$x = $wa.Right - $script:W - (S 20)
+$y = $wa.Top + [int](($wa.Height - $script:H) / 2)
+if ($null -ne $script:posX -and $null -ne $script:posY) {
+    if ($script:posX -gt $wa.Left - $script:W -and $script:posX -lt $wa.Right -and $script:posY -gt $wa.Top - 50 -and $script:posY -lt $wa.Bottom) {
+        $x = $script:posX; $y = $script:posY
+    }
+}
+$form.Location = New-Object System.Drawing.Point($x, $y)
+# 圆角区域要在窗体和尺寸都就绪后再算，不能在 layout.ps1 加载时执行
+Update-FormRegion
+
+# ---------------- 标题栏 ----------------
+$bar = New-Object System.Windows.Forms.Panel
+$bar.BackColor = Cl $Pal.Bg2
+$form.Controls.Add($bar)
+
+$lblTitle = New-Object System.Windows.Forms.Label
+$lblTitle.Text = '对话记事本'
+$lblTitle.ForeColor = Cl $Pal.Fg
+$lblTitle.Font = $script:fTitle
+$lblTitle.AutoSize = $false
+$bar.Controls.Add($lblTitle)
+
+$lblBadge = New-Object System.Windows.Forms.Label
+$lblBadge.Text = '0/0'
+$lblBadge.ForeColor = Cl $Pal.Muted
+$lblBadge.Font = $script:fSmall
+$lblBadge.AutoSize = $false
+$bar.Controls.Add($lblBadge)
+
+function New-BarBtn([string]$t) {
+    $b = New-Object System.Windows.Forms.Label
+    $b.Text = $t
+    $b.TextAlign = 'MiddleCenter'
+    $b.ForeColor = Cl $Pal.Muted
+    $b.Font = $script:fSym
+    $b.Cursor = 'Hand'
+    $b.Add_MouseEnter({ $this.ForeColor = (Cl $Pal.Fg) })
+    $b.Add_MouseLeave({ $this.ForeColor = (Cl $Pal.Muted) })
+    return $b
+}
+
+$btnFold  = New-BarBtn '—'
+$btnClose = New-BarBtn '×'
+$bar.Controls.Add($btnFold)
+$bar.Controls.Add($btnClose)
+
+function Send-NcDrag([int]$hit) {
+    # WM_NCLBUTTONDOWN 的 lParam 是屏幕坐标，传 0 会让窗口按错误偏移跳动
+    $pt = [System.Windows.Forms.Cursor]::Position
+    $lp = [long]($pt.X -band 0xFFFF) -bor ([long]($pt.Y -band 0xFFFF) -shl 16)
+    if ($lp -ge 0x80000000L) { $lp = $lp - 0x100000000L }
+    [NpWin32]::ReleaseCapture() | Out-Null
+    [NpWin32]::SendMessage($script:form.Handle, 0xA1, $hit, [int]$lp) | Out-Null
+}
+
+function Enable-Drag($ctrl) {
+    $ctrl.Add_MouseDown({ Send-NcDrag 0x2 })
+}
+Enable-Drag $bar
+Enable-Drag $lblTitle
+Enable-Drag $lblBadge
+
+# ---------------- 目标 ----------------
+$lblGoal = New-Object System.Windows.Forms.Label
+$lblGoal.ForeColor = Cl $Pal.Accent
+$lblGoal.Font = $script:fSmall
+$lblGoal.AutoSize = $false
+$form.Controls.Add($lblGoal)
+
+$sep1 = New-Object System.Windows.Forms.Panel
+$sep1.BackColor = Cl $Pal.Line
+$form.Controls.Add($sep1)
+
+$lblSec1 = New-Object System.Windows.Forms.Label
+$lblSec1.Text = '规划 / 待办'
+$lblSec1.ForeColor = Cl $Pal.Dim
+$lblSec1.Font = $script:fSmall
+$lblSec1.AutoSize = $false
+$form.Controls.Add($lblSec1)
+
+# ---------------- 列表：视口 + 内容面板 + 自绘滚动条 ----------------
+$list = New-Object System.Windows.Forms.Panel
+$list.BackColor = Cl $Pal.Bg
+# 原生 AutoScroll 的滚动条是系统亮白色，在深色窗体上很突兀，改为自绘
+$list.AutoScroll = $false
+$form.Controls.Add($list)
+$script:list = $list
+
+# 所有行放进内容面板，滚动时整块上移
+$content = New-Object System.Windows.Forms.Panel
+$content.BackColor = Cl $Pal.Bg
+$content.SetBounds(0, 0, $list.Width, $list.Height)
+$list.Controls.Add($content)
+$script:content = $content
+
+# 后添加的控件在上层，滚动条必须压在内容面板右侧
+$scroll = New-Object System.Windows.Forms.Panel
+$scroll.BackColor = Cl $Pal.Bg2
+$scroll.Visible = $false
+$list.Controls.Add($scroll)
+$script:scroll = $scroll
+
+$thumb = New-Object System.Windows.Forms.Panel
+$thumb.BackColor = Cl $Pal.Muted
+$thumb.Cursor = 'Hand'
+$scroll.Controls.Add($thumb)
+$script:thumb = $thumb
+
+# 拖动排序时的插入位置指示线（放在内容面板里，跟着滚动）
+$script:dragLine = New-Object System.Windows.Forms.Panel
+$script:dragLine.BackColor = Cl $Pal.Accent
+$script:dragLine.Visible = $false
+$content.Controls.Add($script:dragLine)
+
+# 内联编辑框（只有正在编辑某一条时才显示，跟着滚动）
+$txtEdit = New-Object System.Windows.Forms.TextBox
+$txtEdit.BorderStyle = 'FixedSingle'
+$txtEdit.BackColor = Cl $Pal.Bg3
+$txtEdit.ForeColor = Cl $Pal.Fg
+$txtEdit.Font = $script:fBody
+$txtEdit.Visible = $false
+$content.Controls.Add($txtEdit)
+$script:txtEdit = $txtEdit
+
+# ---------------- 添加行 ----------------
+$txtNew = New-Object System.Windows.Forms.TextBox
+$txtNew.BorderStyle = 'FixedSingle'
+$txtNew.BackColor = Cl $Pal.Bg3
+$txtNew.ForeColor = Cl $Pal.Fg
+$txtNew.Font = $script:fBody
+$form.Controls.Add($txtNew)
+
+$btnAdd = New-Object System.Windows.Forms.Label
+$btnAdd.Text = '+'
+$btnAdd.TextAlign = 'MiddleCenter'
+$btnAdd.BackColor = Cl $Pal.Bg2
+$btnAdd.ForeColor = Cl $Pal.Accent
+$btnAdd.Font = $script:fSym
+$btnAdd.Cursor = 'Hand'
+$form.Controls.Add($btnAdd)
+
+# ---------------- 速记 ----------------
+$lblSec2 = New-Object System.Windows.Forms.Label
+$lblSec2.Text = '速记'
+$lblSec2.ForeColor = Cl $Pal.Dim
+$lblSec2.Font = $script:fSmall
+$lblSec2.AutoSize = $false
+$form.Controls.Add($lblSec2)
+
+$txtNote = New-Object System.Windows.Forms.TextBox
+$txtNote.Multiline = $true
+$txtNote.ScrollBars = 'None'
+$txtNote.AcceptsReturn = $true
+$txtNote.BorderStyle = 'FixedSingle'
+$txtNote.BackColor = Cl $Pal.Bg3
+$txtNote.ForeColor = Cl $Pal.Fg
+$txtNote.Font = $script:fBody
+$form.Controls.Add($txtNote)
+
+# ---------------- 进度条 ----------------
+$pbarBg = New-Object System.Windows.Forms.Panel
+$pbarBg.BackColor = Cl '#2F343B'
+$form.Controls.Add($pbarBg)
+
+$pbarFg = New-Object System.Windows.Forms.Panel
+$pbarFg.BackColor = Cl $Pal.Accent
+$form.Controls.Add($pbarFg)
+$pbarFg.BringToFront()
+
+# ---------------- 底部按钮 ----------------
+function New-FootBtn([string]$t) {
+    $b = New-Object System.Windows.Forms.Label
+    $b.Text = $t
+    $b.TextAlign = 'MiddleCenter'
+    $b.BackColor = Cl $Pal.Bg2
+    $b.ForeColor = Cl $Pal.Muted
+    $b.Font = $script:fSmall
+    $b.Cursor = 'Hand'
+    $b.Add_MouseEnter({ $this.BackColor = (Cl '#333941'); $this.ForeColor = (Cl $Pal.Fg) })
+    $b.Add_MouseLeave({ $this.BackColor = (Cl $Pal.Bg2); $this.ForeColor = (Cl $Pal.Muted) })
+    return $b
+}
+
+$btnCopy  = New-FootBtn '复制全部'
+$btnClear = New-FootBtn '清空已完成'
+$btnReset = New-FootBtn '重置'
+$form.Controls.Add($btnCopy)
+$form.Controls.Add($btnClear)
+$form.Controls.Add($btnReset)
+
+$lblHint = New-Object System.Windows.Forms.Label
+$lblHint.Text = 'Ctrl +/- 字号'
+$lblHint.ForeColor = Cl $Pal.Dim
+$lblHint.Font = $script:fSmall
+$lblHint.AutoSize = $false
+$form.Controls.Add($lblHint)
+
+# ---------------- 缩放手柄 ----------------
+# 无边框窗体的四边缩放需要自己接 WM_NCLBUTTONDOWN；这里做右 / 下 / 右下三向，
+# 足够日常调整，且不依赖子控件命中测试的坑。
+function New-Grip([string]$cursor, [int]$hit) {
+    $gp = New-Object System.Windows.Forms.Panel
+    $gp.BackColor = Cl $Pal.Bg
+    $gp.Cursor = $cursor
+    $gp.Tag = $hit
+    $gp.Add_MouseDown({
+        Send-NcDrag ([int]$this.Tag)
+    })
+    return $gp
+}
+$gRight  = New-Grip 'SizeWE' 11
+$gBottom = New-Grip 'SizeNS' 15
+$gCorner = New-Grip 'SizeNWSE' 17
+$form.Controls.Add($gRight)
+$form.Controls.Add($gBottom)
+$form.Controls.Add($gCorner)
+$gRight.BringToFront()
+$gBottom.BringToFront()
+$gCorner.BringToFront()
+
+# ---------------- 布局 ----------------
+
+
+# ---------------- 运行状态 ----------------
+$script:doc = Get-NotepadData
+$script:dataHash = Get-DataHash $script:doc
+$script:editing = $false
+$script:editId = ''
+$script:editLock = $false
+$script:dragging = $false
+$script:dragId = ''
+$script:dragStartY = 0
+$script:dragTarget = -1
+$script:rowCtl = @{}
+$script:rowTop = @{}
+$script:rowHMap = @{}
+$script:lastRow = $null
+$script:renderAllCount = 0
+$script:renderRowCount = 0
+
+$cmsRow = New-DarkMenu (New-Object System.Windows.Forms.ContextMenuStrip)
+$miDone    = New-MenuItem '标记完成'
+$miTodo    = New-MenuItem '退回待办'
+$miEdit    = New-MenuItem '编辑文字'
+$miCopyRow = New-MenuItem '复制这一行'
+$miDel     = New-MenuItem '删除'
+[void]$cmsRow.Items.Add($miDone)
+[void]$cmsRow.Items.Add($miTodo)
+[void]$cmsRow.Items.Add($miEdit)
+[void]$cmsRow.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator))
+[void]$cmsRow.Items.Add($miCopyRow)
+[void]$cmsRow.Items.Add($miDel)
+
+function Get-MenuRowId {
+    $sc = $cmsRow.SourceControl
+    if ($null -eq $sc) { return '' }
+    if ($null -eq $sc.Tag) { return '' }
+    return [string]$sc.Tag
+}
+
+$cmsRow.Add_Opening({
+    $id = Get-MenuRowId
+    if (-not $id) { $cmsRow.Close(); return }
+    $cur = 'todo'
+    foreach ($it in $script:doc.steps) { if ($it.id -eq $id) { $cur = $it.status } }
+    $miDone.Enabled = ($cur -ne 'done')
+    $miTodo.Enabled = ($cur -ne 'todo')
+})
+
+$miDone.Add_Click({
+    $id = Get-MenuRowId
+    if ($id) { Set-StatusById $id 'done' }
+})
+$miTodo.Add_Click({
+    $id = Get-MenuRowId
+    if ($id) { Set-StatusById $id 'todo' }
+})
+$miEdit.Add_Click({
+    $id = Get-MenuRowId
+    if ($id) { Start-Edit $id }
+})
+$miCopyRow.Add_Click({
+    $id = Get-MenuRowId
+    if (-not $id) { return }
+    $i = 1
+    foreach ($s in $script:doc.steps) {
+        if ($s.id -eq $id) {
+            $m = switch ($s.status) { 'done' { '[x]' } 'doing' { '[>]' } default { '[ ]' } }
+            try { [System.Windows.Forms.Clipboard]::SetText("$m $i. $($s.text)") } catch { }
+            return
+        }
+        $i++
+    }
+})
+$miDel.Add_Click({
+    $id = Get-MenuRowId
+    if ($id) { Remove-Step $id }
+})
+
+$cmsEmpty = New-DarkMenu (New-Object System.Windows.Forms.ContextMenuStrip)
+$miCopyAll  = New-MenuItem '复制全部'
+$miClearDone = New-MenuItem '清空已完成'
+$miReset    = New-MenuItem '重置'
+[void]$cmsEmpty.Items.Add($miCopyAll)
+[void]$cmsEmpty.Items.Add($miClearDone)
+[void]$cmsEmpty.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator))
+[void]$cmsEmpty.Items.Add($miReset)
+$list.ContextMenuStrip = $cmsEmpty
+$content.ContextMenuStrip = $cmsEmpty
+$lblGoal.ContextMenuStrip = $cmsEmpty
+$script:cmsRow = $cmsRow
+
+$miCopyAll.Add_Click({ Copy-All })
+$miClearDone.Add_Click({ Clear-Done })
+$miReset.Add_Click({ Reset-All })
+
+$txtNew.Add_KeyDown({
+    if ($_.KeyCode -eq 'Enter') {
+        $_.SuppressKeyPress = $true
+        $v = $txtNew.Text
+        $txtNew.Text = ''
+        Add-Step $v
+    }
+})
+
+$btnAdd.Add_Click({
+    $v = $txtNew.Text
+    $txtNew.Text = ''
+    Add-Step $v
+})
+
+$txtNote.Add_TextChanged({
+    if ($script:noteLock) { return }
+    $script:noteLock = $true
+    try {
+        $d = Get-Data
+        $d.notes = $txtNote.Text
+        Save-Data $d
+        $script:doc = $d
+    } finally { $script:noteLock = $false }
+})
+
+$txtNote.Add_Leave({ Update-NoteScroll })
+
+$btnFold.Add_Click({ Set-Collapsed (-not $script:collapsed) })
+$btnClose.Add_Click({ $form.Close() })
+$btnCopy.Add_Click({ Copy-All })
+$btnClear.Add_Click({ Clear-Done })
+$btnReset.Add_Click({ Reset-All })
+
+
+# ---------------- 窗体事件 ----------------
+$script:dirtyPos = Get-Date
+
+# 拖动缩放时每一帧都重建行控件会卡，停手 160ms 后再重排一次
+$script:resizeTimer = New-Object System.Windows.Forms.Timer
+$script:resizeTimer.Interval = 160
+$script:resizeTimer.Add_Tick({
+    $script:resizeTimer.Stop()
+    if (-not $script:collapsed) { RenderAll }
+})
+
+$form.Add_Resize({
+    if ($script:suppressResize -or $script:collapsed) { return }
+    if ($form.Width -eq $script:W -and $form.Height -eq $script:H) { return }
+    $script:W = $form.Width
+    $script:H = $form.Height
+    Apply-Layout
+    $script:resizeTimer.Stop()
+    $script:resizeTimer.Start()
+    $now = Get-Date
+    if (($now - $script:dirtyPos).TotalMilliseconds -gt 700) {
+        $script:dirtyPos = $now
+        Save-UiState
+    }
+})
+
+$form.Add_LocationChanged({
+    $now = Get-Date
+    if (($now - $script:dirtyPos).TotalMilliseconds -gt 700) {
+        $script:dirtyPos = $now
+        Save-UiState
+    }
+})
+
+$form.Add_FormClosing({
+    try { Save-UiState } catch { }
+    if ($script:timer) { $script:timer.Stop() }
+    Remove-Item -LiteralPath $script:pidFile -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $script:closeFlag -Force -ErrorAction SilentlyContinue
+    # 退出时让出全局活动登记（用户直接点 × 的情况也要清），避免下次 open 误判
+    try {
+        $af = Join-Path $env:USERPROFILE '.workbuddy\notepad\.active'
+        if (Test-Path -LiteralPath $af) {
+            $act = [System.IO.File]::ReadAllText($af) | ConvertFrom-Json
+            if ([string]$act.data -eq $script:Data) { Remove-Item -LiteralPath $af -Force -ErrorAction SilentlyContinue }
+        }
+    } catch { }
+})
+
+$form.Add_KeyDown({
+    if ($script:editing) { return }
+    if ($_.Control) {
+        switch ([string]$_.KeyCode) {
+            'Oemplus'   { $_.SuppressKeyPress = $true; Set-Zoom ($script:Zoom + 0.1) }
+            'Add'       { $_.SuppressKeyPress = $true; Set-Zoom ($script:Zoom + 0.1) }
+            'OemMinus'  { $_.SuppressKeyPress = $true; Set-Zoom ($script:Zoom - 0.1) }
+            'Subtract'  { $_.SuppressKeyPress = $true; Set-Zoom ($script:Zoom - 0.1) }
+            'D0'        { $_.SuppressKeyPress = $true; Set-Zoom 1.0 }
+            'NumPad0'   { $_.SuppressKeyPress = $true; Set-Zoom 1.0 }
+        }
+        return
+    }
+    if ($_.KeyCode -eq 'Escape') {
+        $_.SuppressKeyPress = $true
+        Set-Collapsed (-not $script:collapsed)
+    }
+})
+
+
+# ---------------- 外部变更轮询 ----------------
+# 内容哈希比对：本地写入时已登记哈希，轮询不会再重渲染一遍。
+function Check-External {
+    if (Test-Path $script:closeFlag) { $form.Close(); return }
+    if ($script:editing -or $script:dragging) { return }
+    Sync-FromDisk
+}
+
+$script:timer = New-Object System.Windows.Forms.Timer
+$script:timer.Interval = 600
+$script:timer.Add_Tick({ Check-External })
+$script:timer.Start()
+
+# ---------------- 诊断快照 ----------------
+# 排障用：设置 NP_DUMP=<文件路径> 启动窗口，1 秒后把每个控件的 BackColor / ForeColor / Font 写进该文件。
+function Write-CtlDump([string]$Path) {
+    $lines = New-Object System.Collections.Generic.List[string]
+    $lines.Add("STATE zoom=$($script:Zoom) dpi=$($script:DpiScale) form=$($form.Width)x$($form.Height) collapsed=$($script:collapsed) all=$($script:renderAllCount) row=$($script:renderRowCount)")
+    $lines.Add("FORM back=$($form.BackColor.ToArgb().ToString('X8')) fore=$($form.ForeColor.ToArgb().ToString('X8'))")
+    $q = New-Object System.Collections.Queue
+    $q.Enqueue((New-Object psobject -Property @{ C = $form; Depth = 0 }))
+    $guard = 0
+    while ($q.Count -gt 0 -and $guard -lt 400) {
+        $guard++
+        $node = $q.Dequeue()
+        $ctl = $node.C
+        foreach ($child in $ctl.Controls) {
+            $nm = $child.GetType().Name
+            $txt = ''
+            try { $txt = [string]$child.Text } catch { }
+            if ($txt.Length -gt 18) { $txt = $txt.Substring(0, 18) + '…' }
+            $txt = $txt -replace "`r?`n", '\n'
+            $b = $child.BackColor.ToArgb().ToString('X8')
+            $f = $child.ForeColor.ToArgb().ToString('X8')
+            $ft = 'null'
+            if ($null -ne $child.Font) { $ft = "$($child.Font.Name)/$([Math]::Round($child.Font.Size,1))" }
+            $lines.Add(("{0}{1} b={2} f={3} font={4} vis={5} {6}x{7} [{8}]" -f ('  ' * $node.Depth), $nm, $b, $f, $ft, $child.Visible, $child.Width, $child.Height, $txt))
+            if ($child.HasChildren) {
+                $q.Enqueue((New-Object psobject -Property @{ C = $child; Depth = ($node.Depth + 1) }))
+            }
+        }
+    }
+    try { [System.IO.File]::WriteAllLines($Path, $lines, $script:enc0) } catch { }
+}
+
+
+# ---------------- 启动 ----------------
+if ($env:NP_DUMP -or (Test-Path "$env:TEMP\np-dump-on")) {
+    $script:dumpPath = if ($env:NP_DUMP) { $env:NP_DUMP } else { "$env:TEMP\np-dump.txt" }
+    $script:dumpTimer = New-Object System.Windows.Forms.Timer
+    $script:dumpTimer.Interval = 1000
+    $script:dumpTimer.Add_Tick({
+        try { Write-CtlDump $script:dumpPath } catch { }
+    })
+    $script:dumpTimer.Start()
+}
+
+Apply-Layout
+RenderAll
+Bind-Scrollbar
+if ($script:collapsed) {
+    Set-Collapsed $true
+} else {
+    Set-BodyVisible $true
+}
+$form.Add_Shown({
+    $form.Activate()
+    $txtNew.Focus() | Out-Null
+})
+[System.Windows.Forms.Application]::Run($form)

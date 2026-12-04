@@ -21,76 +21,32 @@ $DataDir = Split-Path -Parent $Data
 if (-not (Test-Path $DataDir)) { New-Item -ItemType Directory -Path $DataDir -Force | Out-Null }
 
 $PidFile = "$Data.pid"
+$CloseFlag = "$Data.close"
 $GuiScript = Join-Path $SkillDir 'notepad-gui.ps1'
-$Launcher  = Join-Path $SkillDir 'launch.vbs'
 
-function Get-NotepadData {
-    $d = [pscustomobject]@{ goal = ''; steps = @(); notes = '' }
-    if (-not (Test-Path $Data)) { return $d }
-    try {
-        $raw = [System.IO.File]::ReadAllText($Data, [System.Text.Encoding]::UTF8)
-        if ([string]::IsNullOrWhiteSpace($raw)) { return $d }
-        $o = $raw | ConvertFrom-Json
-        if ($null -ne $o.goal)  { $d.goal  = [string]$o.goal }
-        if ($null -ne $o.notes) { $d.notes = [string]$o.notes }
-        $arr = @()
-        foreach ($s in @($o.steps)) {
-            if ($null -eq $s) { continue }
-            if ([string]::IsNullOrWhiteSpace([string]$s.text)) { continue }
-            $st = [string]$s.status
-            if ($st -notin @('todo', 'doing', 'done')) { $st = 'todo' }
-            $sid = [string]$s.id
-            if ([string]::IsNullOrWhiteSpace($sid)) { $sid = [guid]::NewGuid().ToString('N').Substring(0, 6) }
-            $arr += [pscustomobject]@{ id = $sid; text = [string]$s.text; status = $st }
-        }
-        $d.steps = $arr
-    } catch { }
-    return $d
-}
+# 全局活动登记：桌面同一时刻只留一个记事本窗口。
+# 切换对话/工作区后重新 open，旧窗口会收到关闭哨兵自动让位，不会层层堆在桌面。
+$GlobalDir  = Join-Path $env:USERPROFILE '.workbuddy\notepad'
+$ActiveFile = Join-Path $GlobalDir '.active'
+$enc0 = New-Object System.Text.UTF8Encoding($false)
 
-function Save-NotepadData($d) {
-    $obj = [pscustomobject]@{
-        goal    = [string]$d.goal
-        steps   = @($d.steps)
-        notes   = [string]$d.notes
-        updated = (Get-Date).ToString('s')
-    }
-    $json = ConvertTo-Json -InputObject $obj -Depth 6
-    $enc  = New-Object System.Text.UTF8Encoding($false)
-    [System.IO.File]::WriteAllText($Data, $json, $enc)
-}
-
-function Resolve-Index([string]$key) {
-    $d = Get-NotepadData
-    if (@($d.steps).Count -eq 0) { return $null }
-    foreach ($s in $d.steps) { if ($s.id -eq $key) { return $s } }
-    $n = 0
-    if ([int]::TryParse($key, [ref]$n)) {
-        if ($n -ge 1 -and $n -le @($d.steps).Count) { return $d.steps[$n - 1] }
-    }
-    return $null
-}
-
-function Get-WindowPid {
-    if (-not (Test-Path $PidFile)) { return $null }
-    try {
-        $raw = [System.IO.File]::ReadAllText($PidFile).Trim()
-        if (-not $raw) { return $null }
-        $p = Get-Process -Id ([int]$raw) -ErrorAction SilentlyContinue
-        if ($p) { return $p.Id }
-    } catch { }
-    return $null
-}
+# 公共模块：存储与进程协作。dot-source 后共享同一脚本作用域。
+. (Join-Path $SkillDir 'lib\storage.ps1')
+. (Join-Path $SkillDir 'lib\ipc.ps1')
 
 switch ($Action.ToLower()) {
 
     'open' {
+        Remove-Item -LiteralPath $CloseFlag -Force -ErrorAction SilentlyContinue
         $existing = Get-WindowPid
         if ($existing) {
+            Save-ActiveWindow $existing
             Write-Output "ALREADY_RUNNING pid=$existing"
             Write-Output "DATA=$Data"
             exit 0
         }
+        # 当前工作区没有窗口，先把别的工作区遗留的窗口请走
+        Close-ForeignWindows
         if (-not (Test-Path $Data)) { Save-NotepadData (Get-NotepadData) }
         $tmpPs1 = Join-Path $env:TEMP ('wbnotepad-' + [guid]::NewGuid().ToString('N').Substring(0, 8) + '.ps1')
         $logFile = Join-Path $env:TEMP 'wbnotepad-err.log'
@@ -135,9 +91,11 @@ try {
         Start-Sleep -Milliseconds 1800
         $p = Get-WindowPid
         if ($p) {
+            Save-ActiveWindow $p
             Write-Output "OPENED pid=$p"
             Write-Output "DATA=$Data"
         } else {
+            Save-ActiveWindow 0
             Write-Output "OPEN_TRIGGERED (窗口启动中，若 3 秒后仍未见，检查 PowerShell 执行策略)"
             Write-Output "DATA=$Data"
         }
@@ -266,14 +224,31 @@ try {
     }
 
     'close' {
+        # 让出全局活动登记，避免下次 open 误判这里还有窗口
+        Clear-ActiveWindow $Data
         $p = Get-WindowPid
-        if ($p) {
-            Stop-Process -Id $p -Force -ErrorAction SilentlyContinue
-            Remove-Item $PidFile -Force -ErrorAction SilentlyContinue
-            Write-Output "CLOSED pid=$p"
-        } else {
+        if (-not $p) {
+            Remove-Item -LiteralPath $PidFile, $CloseFlag -Force -ErrorAction SilentlyContinue
             Write-Output 'WINDOW_NOT_RUNNING'
+            exit 0
         }
+        # 先递哨兵让窗口自己走 FormClosing（会存位置 / 清 pid），
+        # 强杀会丢掉位置和未落盘的界面状态。
+        try {
+            $encFlag = New-Object System.Text.UTF8Encoding($false)
+            [System.IO.File]::WriteAllText($CloseFlag, '1', $encFlag)
+        } catch { }
+        for ($i = 0; $i -lt 20; $i++) {
+            Start-Sleep -Milliseconds 150
+            if (-not (Get-Process -Id $p -ErrorAction SilentlyContinue)) {
+                Remove-Item -LiteralPath $CloseFlag -Force -ErrorAction SilentlyContinue
+                Write-Output "CLOSED pid=$p"
+                exit 0
+            }
+        }
+        Stop-Process -Id $p -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $PidFile, $CloseFlag -Force -ErrorAction SilentlyContinue
+        Write-Output "CLOSED_FORCED pid=$p"
     }
 
     default {

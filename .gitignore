@@ -1,10 +1,13 @@
 # 运行时产物
 *.pid
-*.log
 *.pos
+*.close
+*.tmp
+*.log
 
 # 本地数据（技能按工作区存放，不应进仓库）
 notepad.json
+.workbuddy/
 
 # 编辑器 / 系统
 .vscode/
