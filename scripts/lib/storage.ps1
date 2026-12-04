@@ -32,8 +32,9 @@ function Write-FileAtomic([string]$Path, [string]$Text) {
     }
 }
 
+# session 标识归属对话，title 是标题栏显示名。两者都由调用方写入，数据层只负责存取。
 function New-EmptyData {
-    return [pscustomobject]@{ goal = ''; steps = @(); notes = '' }
+    return [pscustomobject]@{ session = ''; title = ''; goal = ''; steps = @(); notes = '' }
 }
 
 # 容错读取：坏 JSON / 空文件 / 缺字段都返回空清单，不抛异常
@@ -44,6 +45,8 @@ function Get-NotepadData {
         $raw = [System.IO.File]::ReadAllText($script:Data, [System.Text.Encoding]::UTF8)
         if ([string]::IsNullOrWhiteSpace($raw)) { return $d }
         $o = $raw | ConvertFrom-Json
+        if ($null -ne $o.session) { $d.session = [string]$o.session }
+        if ($null -ne $o.title)   { $d.title   = [string]$o.title }
         if ($null -ne $o.goal)  { $d.goal  = [string]$o.goal }
         if ($null -ne $o.notes) { $d.notes = [string]$o.notes }
         $arr = @()
@@ -85,6 +88,8 @@ function Get-DataHash($d) {
 
 function Save-NotepadData($d) {
     $obj = [pscustomobject]@{
+        session = [string]$d.session
+        title   = [string]$d.title
         goal    = [string]$d.goal
         steps   = @($d.steps)
         notes   = [string]$d.notes
