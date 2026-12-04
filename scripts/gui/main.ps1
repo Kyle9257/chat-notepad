@@ -422,6 +422,7 @@ $script:rowHMap = @{}
 $script:lastRow = $null
 $script:renderAllCount = 0
 $script:renderRowCount = 0
+$script:renderPending = $false
 
 $cmsRow = New-DarkMenu (New-Object System.Windows.Forms.ContextMenuStrip)
 $miDone    = New-MenuItem '标记完成'
@@ -528,6 +529,24 @@ $txtNote.Add_TextChanged({
 
 $txtNote.Add_Leave({ Update-NoteScroll })
 
+# ---------------- 内联编辑框的事件 ----------------
+# 1.3.x 拆分文件时这四条丢了：当时只剩双击进编辑，出不来。
+$txtEdit.Add_KeyDown({
+    if ($_.KeyCode -eq 'Enter') { $_.SuppressKeyPress = $true; Finish-Edit $true }
+    elseif ($_.KeyCode -eq 'Escape') { $_.SuppressKeyPress = $true; Finish-Edit $false }
+})
+# 焦点转移到别的输入框（添加行 / 速记）时走这条；点行内 Label 不会触发 Leave，
+# 那条路靠 tasklist.ps1 里的 Stop-Edit。
+$txtEdit.Add_Leave({ Finish-Edit $true })
+
+# 点列表空白、标题栏、底部按钮等非行区域也要退出编辑
+foreach ($c in @($bar, $lblTitle, $lblTag, $lblBadge, $lblGoal, $list, $content, $txtNew, $txtNote,
+                 $btnAdd, $btnCopy, $btnClear, $btnReset, $pbarBg)) {
+    if ($null -ne $c) { $c.Add_MouseDown({ Stop-Edit }) }
+}
+# 切到别的窗口也算离开，不然编辑框会一直挂在最上面
+$form.Add_Deactivate({ Stop-Edit })
+
 $btnFold.Add_Click({ Set-Collapsed (-not $script:collapsed) })
 $btnClose.Add_Click({ $form.Close() })
 $btnCopy.Add_Click({ Copy-All })
@@ -543,6 +562,15 @@ $script:resizeTimer = New-Object System.Windows.Forms.Timer
 $script:resizeTimer.Interval = 160
 $script:resizeTimer.Add_Tick({
     $script:resizeTimer.Stop()
+    if (-not $script:collapsed) { RenderAll }
+})
+
+# 提交编辑后的延迟重建：点击回调里立刻销毁重建会吞掉本次双击，等消息处理完再重建
+$script:renderTimer = New-Object System.Windows.Forms.Timer
+$script:renderTimer.Interval = 1
+$script:renderTimer.Add_Tick({
+    $script:renderTimer.Stop()
+    $script:renderPending = $false
     if (-not $script:collapsed) { RenderAll }
 })
 
@@ -572,6 +600,7 @@ $form.Add_LocationChanged({
 $form.Add_FormClosing({
     try { Save-UiState } catch { }
     if ($script:timer) { $script:timer.Stop() }
+    if ($script:renderTimer) { $script:renderTimer.Stop() }
     Remove-Item -LiteralPath $script:pidFile -Force -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath $script:closeFlag -Force -ErrorAction SilentlyContinue
     # 退出时撤掉自己的窗口登记（用户直接点 × 的情况也要撤），别处枚举才不会看到幽灵窗口

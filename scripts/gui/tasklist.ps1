@@ -152,6 +152,7 @@ function RenderAll {
         $row = New-Object System.Windows.Forms.Panel
         $row.SetBounds((S 4), $ry, $rowW, $rowInner)
         $row.Tag = $s.id
+        $row.Add_MouseDown({ Stop-Edit })
         $script:rowTop[$s.id] = $ry
 
         $dot = New-Object System.Windows.Forms.Label
@@ -162,6 +163,7 @@ function RenderAll {
         $dot.SetBounds((S 2), $dotY, (S 20), (S 20))
         $dot.Cursor = 'Hand'
         $dot.Tag = $s.id
+        $dot.Add_MouseDown({ Stop-Edit })
         $dot.Add_Click({
             $id = [string]$this.Tag
             $cur = 'todo'
@@ -181,6 +183,7 @@ function RenderAll {
 
         # 文字区：按住拖动超过 6px 进入排序，双击进编辑。单击文字不切状态（切状态走左侧圆点）。
         $tx.Add_MouseDown({
+            Stop-Edit
             if ([System.Windows.Forms.Control]::MouseButtons -ne [System.Windows.Forms.MouseButtons]::Left) { return }
             $script:dragId = [string]$this.Tag
             $script:dragStartY = [System.Windows.Forms.Cursor]::Position.Y
@@ -237,6 +240,7 @@ function RenderAll {
         $dl.SetBounds(($rowW - (S 26)), (S 2), (S 22), (S 22))
         $dl.Cursor = 'Hand'
         $dl.Tag = $s.id
+        $dl.Add_MouseDown({ Stop-Edit })
         $dl.Add_MouseEnter({ $this.ForeColor = (Cl $Pal.Danger) })
         $dl.Add_MouseLeave({ $this.ForeColor = (Cl $Pal.Dim) })
         $dl.Add_Click({ Remove-Step ([string]$this.Tag) })
@@ -258,7 +262,18 @@ function RenderAll {
     # 统一在这里套用状态配色，创建时就对，省掉一次二次遍历
     foreach ($s in @($d.steps)) { Set-RowLook ([string]$s.id) }
 
-    if ($script:txtEdit -and $script:txtEdit.Visible) { $script:txtEdit.BringToFront() }
+    # 行重建后行高可能变了（改过文字 / 缩放字号），编辑框要跟着重算位置
+    if ($script:txtEdit -and $script:txtEdit.Visible) {
+        if ($script:editing -and $script:editId) { Set-EditBoxBounds $script:editId }
+        $script:txtEdit.BringToFront()
+    }
+    # 重建把行控件换了，正在进行的拖拽已经没有意义，连同插入线一起收掉，免得残留
+    if ($script:dragging) {
+        $script:dragging = $false
+        $script:dragId = ''
+        $script:dragTarget = -1
+        $script:dragLine.Visible = $false
+    }
     $script:content.ResumeLayout()
 
     $script:scrollContentH = $ry
@@ -362,6 +377,32 @@ function Copy-All {
 }
 
 # ---------------- 内联编辑 ----------------
+# 编辑框位置 = 行顶层坐标 - 当前滚动量。改字后行高会变，RenderAll 之后也要能重算。
+function Set-EditBoxBounds([string]$id) {
+    if (-not $script:rowTop.ContainsKey($id)) { return }
+    $tw = $script:listW - $script:ScrollW - (S 42)
+    if ($tw -lt (S 80)) { $tw = S 80 }
+    $y = [int]$script:rowTop[$id] - $script:scrollOffset
+    $script:txtEdit.SetBounds((S 28), $y, $tw, (S 28))
+}
+
+# 结束当前编辑并提交。行内的 Panel / Label 都不可获得焦点，点它们编辑框收不到 Leave，
+# 所以点击类事件里必须显式调一次，否则编辑框会一直停在原处。
+function Stop-Edit {
+    if ($script:editing) { Finish-Edit $true }
+}
+
+# 提交后不能立刻 RenderAll：调用点通常就在某个控件的点击回调里，马上销毁重建会把
+# 这一次的双击 / Click 一起吃掉（双击另一条就编辑不了）。延后一拍再重建。
+function Request-RenderAll {
+    # Timer 上没有 IsDisposed 可判，取不到就直接同步渲染（初始化早期才会走到）
+    if ($null -eq $script:renderTimer) { RenderAll; return }
+    if ($script:renderPending) { return }
+    $script:renderPending = $true
+    $script:renderTimer.Stop()
+    $script:renderTimer.Start()
+}
+
 function Start-Edit([string]$id) {
     if ($script:collapsed) { return }
     if (-not $script:rowTop.ContainsKey($id)) { return }
@@ -370,9 +411,7 @@ function Start-Edit([string]$id) {
     $script:editing = $true
     $script:editId = $id
     $script:txtEdit.Text = $script:doc.steps[$idx].text
-    $tw = $script:listW - $script:ScrollW - (S 42)
-    if ($tw -lt (S 80)) { $tw = S 80 }
-    $script:txtEdit.SetBounds((S 28), ([int]$script:rowTop[$id] - $script:scrollOffset), $tw, (S 28))
+    Set-EditBoxBounds $id
     $script:txtEdit.Visible = $true
     $script:txtEdit.BringToFront()
     $script:txtEdit.Focus() | Out-Null
@@ -403,7 +442,8 @@ function Finish-Edit([bool]$commit) {
             if ($changed) {
                 Save-NotepadData $d
                 $script:doc = $d
-                RenderAll
+                # 这里可能正处在点击回调里，重建延后一拍，别把当前这次交互吃掉
+                Request-RenderAll
             }
         }
     } finally { $script:editLock = $false }
