@@ -4,10 +4,10 @@ slug: chat-notepad
 display_name: 对话记事本
 displayName: 对话记事本
 display_name_en: Conversation Notepad
-description: 对话记事本 —— 在对话旁弹出一个始终置顶、可拖动的 Windows 桌面小窗，实时展示目标、待办清单与完成进度，避免长对话中步骤被消息淹没。当用户说"开启记事本/打开对话记事本/弹出记事本"、抱怨"步骤太多记不住/消息刷过去了/要往上翻"、要求"把待办列出来盯着/记录当前规划/显示做到哪一步"，或在明显多步骤的排查与开发任务中希望实时看到进度时应使用本技能。本技能会启动独立的桌面悬浮窗（非浏览器页面），并在整个对话过程中与 AI 双向同步进度。
-description_zh: 在对话旁弹出置顶可拖动的桌面小窗，实时展示目标、待办与完成进度；AI 每完成一步自动打勾，用户也可在窗口里手动勾选，双向同步。
-description_en: Pop up an always-on-top draggable desktop widget showing the current goal, task checklist and progress in real time, with two-way sync between AI and the user.
-summary: 在对话旁弹出置顶可拖动的桌面小窗，实时显示当前目标、待办清单与完成进度；AI 每完成一步自动打勾，用户也能在窗口里直接勾选，双向同步，长对话里不再需要往回翻。
+description: 对话记事本 —— 在对话旁弹出一个始终置顶、可拖动的 Windows 桌面小窗，实时展示目标、待办清单与完成进度，避免长对话中步骤被消息淹没。当用户说"开启记事本/打开对话记事本/弹出记事本"、抱怨"步骤太多记不住/消息刷过去了/要往上翻"、要求"把待办列出来盯着/记录当前规划/显示做到哪一步"，或在明显多步骤的排查与开发任务中希望实时看到进度时应使用本技能。每个对话自动拥有独立窗口与独立数据，多对话并行时互不干扰；本技能会启动独立的桌面悬浮窗（非浏览器页面），并在整个对话过程中与 AI 双向同步进度。
+description_zh: 在对话旁弹出置顶可拖动的桌面小窗，实时展示目标、待办与完成进度；AI 每完成一步自动打勾，用户也可在窗口里手动勾选，双向同步。每个对话一个独立窗口，标题显示对话主题。
+description_en: Pop up an always-on-top draggable desktop widget showing the current goal, task checklist and progress in real time. One independent window per conversation, titled by the conversation topic, with two-way sync between AI and the user.
+summary: 在对话旁弹出置顶可拖动的桌面小窗，实时显示当前目标、待办清单与完成进度；AI 每完成一步自动打勾，用户也能在窗口里直接勾选。每个对话独立一窗、标题即对话主题，多对话并行互不串数据。
 examples_zh:
   - "开启对话记事本"
   - "步骤太多了，帮我弹个记事本盯着"
@@ -15,7 +15,7 @@ examples_zh:
 examples_en:
   - "Open the conversation notepad"
   - "Pop up a notepad to track these steps"
-version: 1.3.1
+version: 1.4.0
 author: Kyle
 license: MIT
 agent_created: true
@@ -26,6 +26,8 @@ agent_created: true
 ## 它是什么
 
 一个**独立的 Windows 桌面悬浮窗**（PowerShell + WinForms，无边框、置顶、可拖动、可折叠、可拉伸调大小、DPI 自适应、可选字号缩放；默认 480×680，深色自绘滚动条）。它与当前对话通过一份 JSON 文件双向同步：AI 改文件 → 窗口 600ms 内刷新；用户在窗口里勾选 / 改文字 / 拖动排序 / 写速记 → 文件立刻更新 → AI 下次读取就能看到。
+
+**每个对话一个独立窗口**：数据文件按对话隔离，标题取对话主题，窗口右上角还有一枚归属短码（如 `#a1b2`）和对应颜色。同时开几个对话就有几个记事本，各写各的，不会串。
 
 **不要用 HTML 页面或浏览器预览替代本技能**，它的核心价值就是常驻桌面的原生悬浮窗。
 
@@ -40,11 +42,12 @@ agent_created: true
 
 ## 硬性纪律
 
-1. **一次对话一个窗口**。`open` 自带单例检测，重复调用返回 `ALREADY_RUNNING`，不会开第二个。
+1. **一个对话一个窗口**。归属由会话 ID 自动推导，你不需要传任何 ID，也串不到别的对话去。同一对话重复 `open` 返回 `ALREADY_RUNNING`，不会开第二个。
 2. **每完成一步立刻同步**，禁止攒到最后一次性更新。更新 = `done <n>` + `do <n+1>`。
 3. **每次回复用户前，若记事本在运行，先 `list` 一次**。用户在窗口里手动勾过的项以文件为准，不要凭对话记忆判断进度。
 4. **全局只允许一个 `doing`**。`do` 命令会自动把其它 doing 降回 todo。
-5. 任务结束或用户说"关掉"时，执行 `close`。
+5. **只关自己的窗口**。`close` 只影响当前对话，不要用 `closeall` 去清别的对话（那是用户明确要求时才用的）。
+6. 任务结束或用户说"关掉"时，执行 `close`。
 
 ## 快速开始
 
@@ -76,11 +79,22 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "$np" open
 **第二步，开窗并写目标。**
 
 ```powershell
-& $np open
+& $np open -Title "多窗口升级方案"
 & $np goal "排查登录接口超时"
 ```
 
-`open` 返回 `OPENED pid=xxx` 或 `ALREADY_RUNNING pid=xxx`。数据按**当前工作区**隔离，落在 `<工作区>\.workbuddy\notepad\notepad.json`；要指定数据文件就追加 `-Data "绝对路径.json"`。
+`open` 返回 `OPENED pid=xxx` 或 `ALREADY_RUNNING pid=xxx`。
+
+**`-Title` 必须给**：它就是这个窗口的标题栏文字，用当前对话的主题写 6–14 个字（例："升级3：多对话记事本"、"修复登录超时"、"周报初稿"）。多开几个对话时，用户全靠标题和右上角短码区分窗口，随便起个"对话记事本"等于没起。
+
+数据按**对话**隔离，落在 `<工作区>\.workbuddy\notepad\sessions\<短码>.json`，不需要你算路径；要指定数据文件就追加 `-Data "绝对路径.json"`。
+
+标题之后还能改：
+
+```powershell
+& $np title "改过的标题"     # 600ms 内窗口标题跟着变，不用重开窗
+& $np windows                # 列出桌面所有记事本：短码 / 标题 / pid / 进度 / 数据路径
+```
 
 **第三步，一次性写入规划。**
 
@@ -103,7 +117,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "$np" open
 3. 回复用户前 `list`，确认文件里的真实状态
 4. 全部结束后 `close`
 
-`list` 输出固定四段，可直接引用：
+`list` 输出以清单为主体，末尾附带会话与窗口状态：
 
 ```
 GOAL: 排查登录接口超时
@@ -111,6 +125,9 @@ GOAL: 排查登录接口超时
 [>] 2. 修复连接池未释放  (id:3803a6)
 [ ] 3. 回归测试  (id:78a87d)
 PROGRESS: 1/3
+SESSION: d9245d6c-...        ← 归属对话，核对用
+TITLE: 修复登录超时           ← 窗口标题
+WINDOW: running pid=12345
 ```
 
 ## 窗口里用户能动什么
@@ -142,7 +159,8 @@ PROGRESS: 1/3
 - 靠 600ms 轮询同步，不是毫秒级实时。
 - 用户正在编辑某条文字或拖动排序时，窗口会暂停接受外部改动，停手后才同步。此时你写入的改动不会丢，只是延后生效。
 - 同一份数据只允许一个窗口。
-- **桌面只留一个记事本窗口**：数据按工作区分开，但窗口是全局单例。换工作区 / 换对话后 `open`，旧工作区遗留的窗口会先收到关闭哨兵自行退出（输出 `CLOSED_OTHERS=...`），不会层层堆在桌面上。用户也可以直接点窗口右上角 `×`，或让你执行 `close`。
+- **多对话并存**：数据按对话分开，窗口也是每个对话一个，互不干扰。桌面最多同时 4 个，第 5 个 `open` 会淘汰最久没动静的那个（输出 `EVICTED=#短码`）。用户也可以点窗口右上角 `×`，或让你执行 `close`（只关自己）/ `closeall`（全关）。
+- **没有会话 ID 时退回旧行为**：在普通终端手动跑 `np.ps1` 时拿不到 `CODEBUDDY_SESSION_ID`，此时一个工作区一个 `notepad.json`、一个窗口，便于脚本化测试。
 
 ## 失败时怎么办
 
@@ -150,8 +168,9 @@ PROGRESS: 1/3
 |---|---|
 | `open` 没反应、窗口没出现 | 看 `%TEMP%\wbnotepad-err.log`；仍不明就创建空文件 `%TEMP%\np-debug-on` 后重启窗口，读 `%TEMP%\np-debug.log` |
 | 窗口显示 `0/1` 或读不到已有条目 | 数据变量被路径变量覆盖的经典症状，见 `references/troubleshooting.md` |
-| 报 `ALREADY_RUNNING` | 正常，窗口已在跑；直接继续 `list` / `goal` / `addmany` |
-| `open` 输出带 `CLOSED_OTHERS=...` | 正常，那是上一个工作区遗留的窗口被自动关掉了；当前工作区的新窗口随后启动 |
+| 报 `ALREADY_RUNNING` | 正常，**本对话**的窗口已在跑；直接继续 `list` / `goal` / `addmany` |
+| `open` 输出带 `EVICTED=#xxxx` | 正常，桌面已有 4 个窗口，最久没动静的那个被淘汰给新窗口让位 |
+| 两个窗口的数据串了 | 不该发生。先 `windows` 看短码和数据路径是否各自独立；再看 `%TEMP%\wbnotepad-err.log` 有没有 `SESSION_MISMATCH`（那是窗口启动参数被手工指错文件，已拒绝启动） |
 | 窗口文字和背景糊成一片、看不清 | 调色板被同名局部变量覆盖了（PowerShell 变量不区分大小写），见 `references/troubleshooting.md` 第 17 条 |
 | `close` 返回 `CLOSED_FORCED` | 窗口 3 秒内没响应，已被强制结束；界面状态（尺寸 / 折叠 / 展开高度）本次未保存，重新 `open` 会回到上一次记住的尺寸 |
 | 命令报错但窗口正常 | 以窗口和 `list` 为准，命令失败不必重开窗口 |

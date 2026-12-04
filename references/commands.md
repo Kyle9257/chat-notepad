@@ -6,11 +6,12 @@
 
 | 命令 | 作用 |
 |---|---|
-| `open` | 启动悬浮窗（单例） |
-| `list` | 查看目标、清单、进度、窗口状态 |
+| `open -Title "文本"` | 启动**本对话**的悬浮窗并设定标题；同对话重复调用返回 `ALREADY_RUNNING` |
+| `list` | 查看目标、清单、进度、会话与窗口状态 |
 | `add "文本"` | 追加一项待办 |
 | `addmany "多行文本"` | 批量追加（换行分隔，首个自动设为进行中） |
 | `goal "文本"` | 设置/更新目标 |
+| `title "文本"` | 改窗口标题（600ms 内生效，不用重开窗） |
 | `do <序号\|id>` | 标记进行中（自动把其它 doing 降回 todo） |
 | `done <序号\|id>` | 标记完成 |
 | `todo <序号\|id>` | 退回待办 |
@@ -19,11 +20,13 @@
 | `note "+文本"` | 追加速记（保留原内容，自动换行） |
 | `clear-done` | 清除所有已完成 |
 | `clear` | 全部清空（目标、清单、速记） |
-| `close` | 关闭窗口（先请窗口自行退出，3 秒无响应才强杀） |
+| `windows` | 列出桌面所有记事本窗口：短码 / 标题 / pid / 进度 / 数据路径；当前对话那行前面带 `*` |
+| `close` | 关闭**本对话**的窗口（先请窗口自行退出，3 秒无响应才强杀） |
+| `closeall` | 关闭全部窗口（含其它对话），输出 `CLOSED_ALL=n` |
 
 `close` 的三种返回：`CLOSED pid=x` 正常退出；`CLOSED_FORCED pid=x` 窗口无响应被强杀，本次界面状态未保存；`WINDOW_NOT_RUNNING` 本来就没开。
 
-通用参数：`-Data "绝对路径.json"` 指定数据文件，不加则用当前工作区的默认位置。
+通用参数：`-Data "绝对路径.json"` 指定数据文件（一般不用给，自动按对话推导）；`-Session "xxx"` 手工指定归属会话（测试用）。
 
 ## 序号与 id
 
@@ -37,7 +40,7 @@
 
 ## `list` 输出格式
 
-固定四段，缺数据时对应段为空：
+清单为主体，末尾附带归属与窗口信息：
 
 ```
 GOAL: 排查登录接口超时
@@ -45,16 +48,40 @@ GOAL: 排查登录接口超时
 [>] 2. 修复连接池未释放  (id:3803a6)
 [ ] 3. 回归测试  (id:78a87d)
 PROGRESS: 1/3
+SESSION: d9245d6c-af37-4b4a-8f8f-4aa3d54f5934
+TITLE: 修复登录超时
+DATA: D:\proj\.workbuddy\notepad\sessions\b1c9e0a4.json
+WINDOW: running pid=12345
 ```
 
 状态标记：`[x]` 完成、`[>]` 进行中、`[ ]` 待办。`PROGRESS` 是 `已完成/总数`。
 
-## 数据文件
+## 归属：窗口属于哪个对话
 
-默认路径：`<工作区>\.workbuddy\notepad\notepad.json`
+`np.ps1` 从环境变量 `CODEBUDDY_SESSION_ID`（其次 `CLAUDE_SESSION_ID`）读会话 ID，取 SHA256 前 8 位十六进制作短码：
+
+```
+session = d9245d6c-af37-4b4a-8f8f-4aa3d54f5934
+short   = 3f7a1c02          ← 数据文件名、窗口登记的键
+tag     = #3f7a             ← 标题栏右侧那枚彩色短码
+```
+
+同一对话内这个短码恒定，换对话就换一份数据、一个窗口。**AI 不需要传任何 ID**，也无法把 A 的更新写到 B 去。
+
+数据文件路径：
+
+```
+<工作区>\.workbuddy\notepad\sessions\<short>.json
+```
+
+没有会话 ID（普通终端手动跑）时退回旧路径 `<工作区>\.workbuddy\notepad\notepad.json`，行为与 1.3.x 一致。
+
+## 数据文件
 
 ```json
 {
+  "session": "d9245d6c-af37-4b4a-8f8f-4aa3d54f5934",
+  "title": "修复登录超时",
   "goal": "当前目标",
   "steps": [
     { "id": "fce6b3", "text": "步骤描述", "status": "todo|doing|done" }
@@ -68,19 +95,23 @@ PROGRESS: 1/3
 
 | 文件 | 内容 |
 |---|---|
-| `notepad.json.pid` | 窗口进程 PID，用于单例检测 |
-| `notepad.json.pos` | 界面状态，六段逗号分隔：`x,y,w,h,collapsed,zoom` |
-| `notepad.json.close` | 关闭哨兵，只在 `close` 执行的那一两百毫秒内存在 |
+| `<short>.json.pid` | 窗口进程 PID，用于本对话的单例检测 |
+| `<short>.json.pos` | 界面状态，六段逗号分隔：`x,y,w,h,collapsed,zoom` |
+| `<short>.json.close` | 关闭哨兵，只在 `close` 执行的那一两百毫秒内存在 |
 
 `.pos` 旧版只有 `x,y` 两段，新版读到两段会兼容（尺寸、折叠、缩放用默认值），写回时自动升成六段。`collapsed` 取值 `1` 表示折叠，`zoom` 是字号缩放系数（0.8–1.8）。
 
-另有一个**跨工作区**的全局登记文件，放在 `%USERPROFILE%\.workbuddy\notepad\.active`，记录当前桌面上的那个窗口属于哪份数据：
+窗口登记是**全局**的，一个窗口一份，放在 `%USERPROFILE%\.workbuddy\notepad\windows\`：
 
 ```json
-{ "data": "D:\\proj\\.workbuddy\\notepad\\notepad.json", "pid": 12345, "ts": "2026-12-04T16:14:39" }
+{ "session": "d9245d6c-...", "short": "3f7a1c02", "data": "D:\\proj\\...\\3f7a1c02.json",
+  "pid": 12345, "title": "修复登录超时", "ts": "2026-12-04T17:30:00" }
 ```
 
-`open` 会先读它：若登记的窗口属于**别的数据文件**，先写关闭哨兵请它退出（1.5 秒不走就强杀），再开当前工作区的窗口，并输出 `CLOSED_OTHERS=<被关掉的数据路径>`。这样换对话 / 换工作区后桌面上永远只留一个记事本。窗口正常退出或 `close` 时都会把自己从 `.active` 里摘掉。
+- `open` 只查自己那份登记，别家的窗口不动 —— 这就是多窗口并存的基础。
+- 枚举时会顺手剔掉进程已死的登记，不会留下幽灵窗口。
+- 桌面最多 4 个窗口；第 5 个 `open` 时按 `ts` 淘汰最久没动静的，输出 `EVICTED=#短码`。
+- 窗口退出（含点 `×`）时删掉自己的登记。
 
 ## 界面交互
 
@@ -100,7 +131,7 @@ PROGRESS: 1/3
 
 ## 直接改 JSON
 
-急用时可以用 Write / Edit 直接改 `notepad.json`，窗口会在 600ms 内自动刷新。但**优先用 `np.ps1` 命令**，因为：
+急用时可以用 Write / Edit 直接改 `sessions\<short>.json`，窗口会在 600ms 内自动刷新。但**优先用 `np.ps1` 命令**，因为：
 
 - 手写 JSON 容易漏字段或写坏格式，窗口会渲染成空
 - 并写时可能与窗口自身的保存互相覆盖

@@ -2,6 +2,30 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.4.0] - 2026-12-04
+
+### 新增
+
+- **多对话多窗口**：桌面不再限制一个记事本。归属键从「工作区」改成「会话 ID」（`CODEBUDDY_SESSION_ID`），取 SHA256 前 8 位做短码，数据落在 `.workbuddy\notepad\sessions\<短码>.json`。同一对话恒定一份数据、一个窗口，换对话自动换一套，**A 对话的更新不可能写到 B**
+- **窗口标题跟随对话**：`open -Title "升级3：多对话记事本"` 写入标题，标题栏显示主标题 + 右侧短码（`#a1b2`，颜色按短码取模六色板），`Form.Text` 同步成 `标题 · #短码`，Alt+Tab 也能区分。`title "新标题"` 可在不重开窗的情况下热改
+- `windows` 命令：列出桌面所有窗口的短码 / 标题 / pid / 进度 / 数据路径，当前对话那行带 `*`
+- `closeall` 命令：一次关掉全部窗口；`close` 则只关自己的
+- 窗口上限 4 个，第 5 个 `open` 按 `ts` 淘汰最久没动静的，输出 `EVICTED=#短码`
+- 首开窗口按已有窗口数错位偏移（`-Cascade n`），不再几个记事本完全叠在一起
+- 旧版 `notepad.json` 自动迁移：仅当本对话第一次开窗且 `sessions\` 为空时认领一次，多对话并存时绝不迁移
+- 归属校验：窗口启动时比对数据文件的 `session` 与入参，不一致写 `SESSION_MISMATCH` 到 err log 并拒绝启动
+
+### 修复
+
+- **速记框输入即报错**：`gui/main.ps1` 里调的 `Get-Data` / `Save-Data` 从未定义过，一敲字就抛命令未找到、速记落不了盘。改用 `Get-NotepadData` / `Save-NotepadData`
+- **折叠态改字号后标题栏错位**：`Apply-Layout` 首行对折叠态直接 `return`，而 `Set-Zoom` 折叠时改了窗宽。抽出 `Set-BarLayout` 单独排布标题栏，折叠分支也会调用
+- 诊断快照补上 `Form.Text` / `Location` / `Session` / `Short` / `Data`，多窗口排查时能直接从 dump 看出归属
+
+### 变更
+
+- 废弃全局 `.active` 单条登记与 `Close-ForeignWindows`，改为 `%USERPROFILE%\.workbuddy\notepad\windows\<短码>.json` 的目录式清单
+- `ipc.ps1` 新增 `Add-WindowRecord` / `Remove-WindowRecord` / `Get-WindowRecords` / `Close-WindowRecord`
+
 ## [1.3.1] - 2026-12-04
 
 ### 修复

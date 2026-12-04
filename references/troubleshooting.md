@@ -85,6 +85,15 @@ $om.Invoke($script:list, [object[]]@($mea))
 
 注意要加 `.PSObject.BaseObject`，否则 PowerShell 传进去的是 `PSObject`，反射调用会报类型转换失败。
 
+**28. 归属不能按"工作区"分，必须按"对话"分。** 同一个工作区可以同时开几个对话，按工作区落数据必然串号（v1.3.x 就是这个毛病）。会话 ID 从环境变量 `CODEBUDDY_SESSION_ID` 取（其次 `CLAUDE_SESSION_ID`），取 SHA256 前 8 位做短码当文件名。
+但有个坑：**WMI 的 `Win32_Process.Create` 创建的子进程不继承这个环境变量**（实测拿到空值），而窗口正是这样启动的。所以 `np.ps1` 必须把 `-Session` / `-Short` 显式写进启动命令行，靠继承会得到空 session 然后静默退回旧路径。
+
+**29. 标题要在内容哈希之外单独同步。** `Get-DataHash` 刻意只算 goal/steps/notes，这样改标题不会引起整表重渲染。但副作用是 `Sync-FromDisk` 在哈希相等时提前 `return`，`$script:doc` 不刷新，标题就永远停在旧值。v1.4.0 的修法是在那个 `return` 之前补一行 `$script:doc.title = [string]$d.title`。
+
+**30. 两个窗口的数据串了怎么查。** 顺序：① `& $np windows` 看每行的短码与数据路径是否各自独立，同一行短码重复就是登记写错；② `%TEMP%\wbnotepad-err.log` 里搜 `SESSION_MISMATCH`，那是窗口启动时发现数据文件的 `session` 与入参不一致，已主动退出（说明有人手工 `-Data` 指错了文件）；③ 确认 `np.ps1` 是在带 `CODEBUDDY_SESSION_ID` 的环境里跑的 —— 在普通终端里跑会退回单文件模式。
+
+**31. 多窗口测试要把 `USERPROFILE` 指到临时目录。** 窗口登记是全局的（`%USERPROFILE%\.workbuddy\notepad\windows`），直接在真实环境里连开 5 个去测上限淘汰，会把你桌面正在用的记事本一起淘汰掉。测试脚本里先 `$env:USERPROFILE = "$env:TEMP\np-test\home"` 再调用 `np.ps1`，登记目录跟着隔离。注意 GUI 由 WMI 启动、不继承该变量，它退出时删的是真实目录下的同名登记（不存在，无害）。
+
 ## 校验脚本改动
 
 改完 `.ps1` 先做语法检查，不要直接跑：

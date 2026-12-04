@@ -15,6 +15,7 @@
 ## 特性
 
 - **置顶悬浮**：无边框、圆角、深色，拖标题栏移动；位置、尺寸、折叠状态、字号都会记住。默认 480×680，大字号
+- **一对话一窗口**：同时开几个对话就有几个记事本，各写各的数据，互不串号。标题栏显示对话主题 + 归属短码（`#a1b2`，带颜色），一眼分清哪个是哪个
 - **深色滚动条**：自绘轨道与滑块，不再是系统亮白色；支持滚轮、拖动、点轨道翻页
 - **可拉伸**：拖右边缘 / 底边 / 右下角调大小；`Ctrl` + `+` / `-` / `0` 在 0.8×–1.8× 之间缩放字号
 - **三段式面板**：目标 / 规划待办 / 速记，都是排查问题时需要一直盯的东西
@@ -69,7 +70,16 @@ git clone https://github.com/Kyle9257/chat-notepad.git chat-notepad
 ├── assets/                       # 截图与图标，不参与运行
 └── scripts/
     ├── np.ps1                    # 命令行入口
-    └── notepad-gui.ps1           # 悬浮窗本体
+    ├── notepad-gui.ps1           # 悬浮窗入口（薄包装）
+    ├── lib/
+    │   ├── storage.ps1           # JSON 读写、原子写、内容哈希
+    │   └── ipc.ps1               # 窗口登记、pid、关闭哨兵
+    └── gui/
+        ├── main.ps1              # 窗体与控件、事件绑定、轮询
+        ├── theme.ps1             # 调色板、字体、S() 缩放
+        ├── layout.ps1            # 响应式布局、折叠、缩放
+        ├── tasklist.ps1          # 行渲染、增量更新、排序、编辑
+        └── scrollbar.ps1         # 自绘深色滚动条
 ```
 
 ### 不装技能也能用
@@ -93,15 +103,19 @@ AI 会拉起窗口，并把当前任务的目标和步骤写进去；每完成�
 ```powershell
 $np = "$env:USERPROFILE\.workbuddy\skills\chat-notepad\scripts\np.ps1"
 
-& $np open                     # 打开窗口
+& $np open -Title "排查启动崩溃"   # 打开本对话的窗口，标题即对话主题
 & $np goal "排查启动崩溃"       # 设置目标
 & $np add "复现问题"            # 加一条待办
 & $np do  1                    # 标记为进行中
 & $np done 1                   # 标记为完成
 & $np note "怀疑是空指针"        # 追加速记
 & $np list                     # 查看当前状态
-& $np close                    # 关闭窗口
+& $np title "改个标题"          # 热改窗口标题
+& $np windows                  # 列出桌面所有记事本窗口
+& $np close                    # 关闭本对话的窗口
 ```
+
+多开对话时，各自 `open` 自己的窗口即可，`windows` 能列出全部。
 
 完整命令表见 [references/commands.md](references/commands.md)。
 
@@ -122,13 +136,18 @@ $np = "$env:USERPROFILE\.workbuddy\skills\chat-notepad\scripts\np.ps1"
 
 ## 数据存放
 
-每个工作区独立一份，互不干扰：
+每个对话独立一份，互不干扰：
 
 ```
-<工作区>/.workbuddy/notepad/notepad.json
+<工作区>/.workbuddy/notepad/sessions/<短码>.json          # 该对话的待办与速记
+%USERPROFILE%/.workbuddy/notepad/windows/<短码>.json      # 窗口登记（全局，一个窗口一份）
 ```
 
-纯 JSON，可以直接编辑，窗口会自动刷新。同目录下的 `.pid` 用于单例检测，`.pos` 记住窗口位置、尺寸、折叠状态和字号。
+短码来自会话 ID 的 SHA256 前 8 位。纯 JSON，可以直接编辑，窗口会自动刷新。数据同目录下的 `.pid` 用于单例检测，`.pos` 记住窗口位置、尺寸、折叠状态和字号。
+
+没有会话 ID 时（普通终端手动跑）退回 `<工作区>/.workbuddy/notepad/notepad.json`，一个工作区一份。
+
+桌面最多同时 4 个窗口，超了自动淘汰最久没动静的那个。
 
 ## 环境要求
 
@@ -140,7 +159,7 @@ $np = "$env:USERPROFILE\.workbuddy\skills\chat-notepad\scripts\np.ps1"
 
 - 靠 600ms 轮询感知外部改动，不是毫秒级
 - 编辑条目或拖动排序时，外部改动会延后到停手后才同步
-- 同一份数据只允许一个窗口；桌面全局也只有一个窗口 —— 换工作区再 `open`，旧工作区遗留的窗口会自动退出让位
+- 同一份数据只允许一个窗口；桌面最多同时 4 个窗口（每个对话一个），第 5 个会淘汰最久没活动的那个
 - 界面状态（位置 / 尺寸 / 折叠 / 字号）按数据文件分别记忆
 
 ## 卸载
