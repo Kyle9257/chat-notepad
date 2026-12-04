@@ -43,10 +43,14 @@ public class NpMenuColors : ProfessionalColorTable {
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
 # ---------------- 路径与模块 ----------------
+# 归属：np.ps1 会传 -Data / -Session / -Short。三者都缺时退回旧版全局单文件模式。
 if ([string]::IsNullOrWhiteSpace($Data)) {
     $Data = Join-Path $env:USERPROFILE '.workbuddy\notepad\notepad.json'
 }
 $script:Data = [System.IO.Path]::GetFullPath($Data)
+$script:Session = [string]$Session
+$script:Short = [string]$Short
+$script:Cascade = [int]$Cascade
 $dir = Split-Path -Parent $script:Data
 if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
 
@@ -64,6 +68,26 @@ $script:SkillDir = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot 'scrollbar.ps1')
 . (Join-Path $PSScriptRoot 'tasklist.ps1')
 . (Join-Path $PSScriptRoot 'layout.ps1')
+
+# ---------------- 数据与归属校验 ----------------
+$script:doc = Get-NotepadData
+$script:dataHash = ''
+
+# 数据文件里的 session 与本窗口不一致，说明 -Data 指到了别的对话。
+# 宁可直接退出也不能继续写，否则就是「A 对话更新到 B」。
+if ($script:Session) {
+    $fileSession = [string]$script:doc.session
+    if ([string]::IsNullOrWhiteSpace($fileSession)) {
+        $script:doc.session = $script:Session
+        Save-NotepadData $script:doc
+    } elseif ($fileSession -ne $script:Session) {
+        $log = Join-Path $env:TEMP 'wbnotepad-err.log'
+        ("[{0}] SESSION_MISMATCH own={1} file={2} data={3}" -f (Get-Date -Format 's'), $script:Session, $fileSession, $script:Data) |
+            Out-File -FilePath $log -Encoding UTF8 -Append
+        exit 1
+    }
+}
+$script:dataHash = Get-DataHash $script:doc
 
 # ---------------- 界面状态（位置 / 尺寸 / 折叠 / 缩放） ----------------
 # 格式 x,y,w,h,collapsed,zoom；兼容旧版 x,y 两段。
@@ -130,6 +154,13 @@ if ($null -ne $script:posX -and $null -ne $script:posY) {
     if ($script:posX -gt $wa.Left - $script:W -and $script:posX -lt $wa.Right -and $script:posY -gt $wa.Top - 50 -and $script:posY -lt $wa.Bottom) {
         $x = $script:posX; $y = $script:posY
     }
+} elseif ($script:Cascade -gt 0) {
+    # 桌面上已有 N 个记事本，新窗口错开一点，避免完全叠在一起
+    $step = S 26
+    $x -= $step * $script:Cascade
+    $y += $step * $script:Cascade
+    if ($x -lt $wa.Left + (S 8)) { $x = $wa.Left + (S 8) }
+    if ($y + $script:H -gt $wa.Bottom) { $y = $wa.Bottom - $script:H }
 }
 $form.Location = New-Object System.Drawing.Point($x, $y)
 # 圆角区域要在窗体和尺寸都就绪后再算，不能在 layout.ps1 加载时执行
@@ -145,7 +176,18 @@ $lblTitle.Text = '对话记事本'
 $lblTitle.ForeColor = Cl $Pal.Fg
 $lblTitle.Font = $script:fTitle
 $lblTitle.AutoSize = $false
+# 标题来自对话主题，可能比较长；标题栏只有一行，截断比换行合理
+$lblTitle.AutoEllipsis = $true
 $bar.Controls.Add($lblTitle)
+
+# 归属短码：多窗口并存时靠它 + 颜色区分是哪个对话的窗口
+$lblTag = New-Object System.Windows.Forms.Label
+$lblTag.Text = ''
+$lblTag.TextAlign = 'MiddleRight'
+$lblTag.ForeColor = Cl (Get-TagColor $script:Short)
+$lblTag.Font = $script:fSmall
+$lblTag.AutoSize = $false
+$bar.Controls.Add($lblTag)
 
 $lblBadge = New-Object System.Windows.Forms.Label
 $lblBadge.Text = '0/0'
@@ -185,7 +227,24 @@ function Enable-Drag($ctrl) {
 }
 Enable-Drag $bar
 Enable-Drag $lblTitle
+Enable-Drag $lblTag
 Enable-Drag $lblBadge
+
+# 标题与短码都来自数据文件，所以 `title "新标题"` 能热改，不用重开窗。
+function Sync-Title {
+    $t = [string]$script:doc.title
+    if ([string]::IsNullOrWhiteSpace($t)) { $t = '对话记事本' }
+    $tag = ''
+    if ($script:Short) {
+        $n = [Math]::Min(4, $script:Short.Length)
+        $tag = '#' + $script:Short.Substring(0, $n)
+    }
+    if ($lblTitle.Text -ne $t) { $lblTitle.Text = $t }
+    if ($lblTag.Text -ne $tag) { $lblTag.Text = $tag }
+    $full = if ($tag) { "$t · $tag" } else { $t }
+    # Form.Text 决定 Alt+Tab 和任务栏悬浮提示，多窗口时是最快的辨认方式
+    if ($form.Text -ne $full) { $form.Text = $full }
+}
 
 # ---------------- 目标 ----------------
 $lblGoal = New-Object System.Windows.Forms.Label
@@ -349,8 +408,7 @@ $gCorner.BringToFront()
 
 
 # ---------------- 运行状态 ----------------
-$script:doc = Get-NotepadData
-$script:dataHash = Get-DataHash $script:doc
+# $script:doc / $script:dataHash 已在数据与归属校验段加载
 $script:editing = $false
 $script:editId = ''
 $script:editLock = $false
@@ -460,9 +518,10 @@ $txtNote.Add_TextChanged({
     if ($script:noteLock) { return }
     $script:noteLock = $true
     try {
-        $d = Get-Data
+        # 原来这里写的 Get-Data / Save-Data 从未定义过，一输入速记就抛命令未找到
+        $d = Get-NotepadData
         $d.notes = $txtNote.Text
-        Save-Data $d
+        Save-NotepadData $d
         $script:doc = $d
     } finally { $script:noteLock = $false }
 })
@@ -515,14 +574,8 @@ $form.Add_FormClosing({
     if ($script:timer) { $script:timer.Stop() }
     Remove-Item -LiteralPath $script:pidFile -Force -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath $script:closeFlag -Force -ErrorAction SilentlyContinue
-    # 退出时让出全局活动登记（用户直接点 × 的情况也要清），避免下次 open 误判
-    try {
-        $af = Join-Path $env:USERPROFILE '.workbuddy\notepad\.active'
-        if (Test-Path -LiteralPath $af) {
-            $act = [System.IO.File]::ReadAllText($af) | ConvertFrom-Json
-            if ([string]$act.data -eq $script:Data) { Remove-Item -LiteralPath $af -Force -ErrorAction SilentlyContinue }
-        }
-    } catch { }
+    # 退出时撤掉自己的窗口登记（用户直接点 × 的情况也要撤），别处枚举才不会看到幽灵窗口
+    try { Remove-WindowRecord $script:Short } catch { }
 })
 
 $form.Add_KeyDown({
@@ -554,6 +607,7 @@ function Check-External {
     if (Test-Path $script:closeFlag) { $form.Close(); return }
     if ($script:editing -or $script:dragging) { return }
     Sync-FromDisk
+    Sync-Title
 }
 
 $script:timer = New-Object System.Windows.Forms.Timer
@@ -566,7 +620,7 @@ $script:timer.Start()
 function Write-CtlDump([string]$Path) {
     $lines = New-Object System.Collections.Generic.List[string]
     $lines.Add("STATE zoom=$($script:Zoom) dpi=$($script:DpiScale) form=$($form.Width)x$($form.Height) collapsed=$($script:collapsed) all=$($script:renderAllCount) row=$($script:renderRowCount)")
-    $lines.Add("FORM back=$($form.BackColor.ToArgb().ToString('X8')) fore=$($form.ForeColor.ToArgb().ToString('X8'))")
+    $lines.Add("FORM back=$($form.BackColor.ToArgb().ToString('X8')) fore=$($form.ForeColor.ToArgb().ToString('X8')) loc=$($form.Left),$($form.Top) text=[$($form.Text)] session=[$($script:Session)] short=[$($script:Short)] data=[$($script:Data)]")
     $q = New-Object System.Collections.Queue
     $q.Enqueue((New-Object psobject -Property @{ C = $form; Depth = 0 }))
     $guard = 0
@@ -605,6 +659,7 @@ if ($env:NP_DUMP -or (Test-Path "$env:TEMP\np-dump-on")) {
     $script:dumpTimer.Start()
 }
 
+Sync-Title
 Apply-Layout
 RenderAll
 Bind-Scrollbar

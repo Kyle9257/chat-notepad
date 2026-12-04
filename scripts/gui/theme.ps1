@@ -32,6 +32,15 @@ $Pal = @{
 }
 $FONT = 'Microsoft YaHei UI'
 
+# 多窗口并存时靠 tag 颜色区分归属：短码字符和取模取色，同一对话永远同色。
+$TagColors = @('#4C9AFF', '#3FB950', '#D29922', '#A371F7', '#39C5CF', '#F778BA')
+function Get-TagColor([string]$s) {
+    if ([string]::IsNullOrWhiteSpace($s)) { return '#8A9099' }
+    $v = 0
+    foreach ($ch in $s.ToCharArray()) { $v += [int]$ch }
+    return $TagColors[$v % $TagColors.Count]
+}
+
 $script:fTitle = $null; $script:fBody = $null; $script:fSmall = $null; $script:fSym = $null; $script:fStrike = $null
 function Build-Fonts {
     $z = $script:Zoom

@@ -31,7 +31,32 @@ function Update-FormRegion {
     $form.Region = New-Object System.Drawing.Region($rp)
 }
 
+# 标题栏单独排布：右侧从右往左 close → fold → badge → tag → title（弹性占剩余宽度）。
+# 折叠态窗口高度变化但宽度不变，所以折叠时也要能单独调用这里。
+function Set-BarLayout {
+    $W = $script:W
+    $grid = $script:Grip
+    $btnW = S 22
+    $closeX = $W - $grid - $btnW - (S 10)
+    $foldX  = $closeX - $btnW - (S 6)
+    $badgeW = S 54
+    $badgeX = $foldX - $badgeW - (S 8)
+    $tagW   = S 40
+    $tagX   = $badgeX - $tagW - (S 6)
+    $titleX = S 14
+    $titleW = $tagX - $titleX - (S 6)
+    if ($titleW -lt (S 60)) { $titleW = S 60 }
+
+    $bar.SetBounds(0, 0, $W, (S 40))
+    $lblTitle.SetBounds($titleX, (S 10), $titleW, (S 21))
+    $lblTag.SetBounds($tagX, (S 12), $tagW, (S 18))
+    $lblBadge.SetBounds($badgeX, (S 12), $badgeW, (S 18))
+    $btnFold.SetBounds($foldX, (S 9), $btnW, $btnW)
+    $btnClose.SetBounds($closeX, (S 9), $btnW, $btnW)
+}
+
 function Apply-Layout {
+    Set-BarLayout
     if ($script:collapsed) { return }
     $W = $script:W
     $H = $script:H
@@ -44,13 +69,6 @@ function Apply-Layout {
     $script:Pad = $pad
     $script:BarH = $barH
     $script:RowH = $rowH
-
-    # 标题栏
-    $bar.SetBounds(0, 0, $W, $barH)
-    $lblTitle.SetBounds((S 14), (S 10), (S 150), (S 21))
-    $lblBadge.SetBounds((S 174), (S 12), (S 64), (S 18))
-    $btnFold.SetBounds($W - (S 62), (S 9), (S 22), (S 22))
-    $btnClose.SetBounds($W - (S 32), (S 9), (S 22), (S 22))
 
     # 目标
     $y = $barH + (S 6)
@@ -188,6 +206,7 @@ function Set-Zoom([double]$target) {
     }
 
     $lblTitle.Font = $script:fTitle
+    $lblTag.Font = $script:fSmall
     $lblBadge.Font = $script:fSmall
     $btnFold.Font = $script:fSym
     $btnClose.Font = $script:fSym
@@ -207,6 +226,8 @@ function Set-Zoom([double]$target) {
 
     Apply-Layout
     RenderAll
+    # 折叠态时 Apply-Layout 会提前返回，标题栏要单独重排，否则改字号后标题和 tag 会错位
+    Set-BarLayout
     $script:suppressResize = $false
     Save-UiState
 }

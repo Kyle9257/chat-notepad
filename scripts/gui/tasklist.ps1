@@ -86,7 +86,11 @@ function RenderRow([string[]]$ids) {
 function Sync-FromDisk {
     $d = Get-NotepadData
     $h = Get-DataHash $d
-    if ($h -eq $script:dataHash) { return }
+    if ($h -eq $script:dataHash) {
+        # 内容哈希刻意不含 title / session，所以标题热改时哈希不变，这里单独跟上
+        $script:doc.title = [string]$d.title
+        return
+    }
 
     $old = $script:doc
     $script:dataHash = $h
