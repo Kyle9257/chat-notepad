@@ -1,0 +1,47 @@
+name: Release
+
+# 打 tag（如 v1.0.0）时自动打包技能 zip 并附到 GitHub Release
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Verify skill files
+        run: |
+          test -f SKILL.md || { echo "缺少 SKILL.md"; exit 1; }
+          test -f scripts/np.ps1 || { echo "缺少 scripts/np.ps1"; exit 1; }
+          test -f scripts/notepad-gui.ps1 || { echo "缺少 scripts/notepad-gui.ps1"; exit 1; }
+          # Windows PowerShell 5.1 需要 UTF-8 BOM，否则中文注释变乱码
+          for f in scripts/np.ps1 scripts/notepad-gui.ps1; do
+            head -c 3 "$f" | od -An -tx1 | tr -d ' \n' | grep -q '^efbbbf' \
+              || { echo "$f 缺少 UTF-8 BOM"; exit 1; }
+          done
+          echo "文件校验通过"
+
+      - name: Package skill
+        run: |
+          mkdir -p build/chat-notepad
+          cp SKILL.md README.md LICENSE CHANGELOG.md build/chat-notepad/
+          cp -r scripts build/chat-notepad/
+          cd build
+          zip -r ../chat-notepad.zip chat-notepad -x '*.DS_Store'
+          cd ..
+          ls -lh chat-notepad.zip
+          unzip -l chat-notepad.zip
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: chat-notepad.zip
+          generate_release_notes: true

@@ -1,0 +1,9 @@
+* text=auto eol=lf
+
+# PowerShell 脚本保持 CRLF，避免个别编辑器保存成 LF 后中文注释异常
+*.ps1 text eol=crlf
+*.psm1 text eol=crlf
+
+# 二进制
+*.png binary
+*.zip binary
