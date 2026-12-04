@@ -12,7 +12,7 @@ examples_zh:
 examples_en:
   - "Open the conversation notepad"
   - "Pop up a notepad to track these steps"
-version: 1.0.0
+version: 1.0.1
 author: Kyle
 license: MIT
 agent_created: true

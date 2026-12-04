@@ -40,7 +40,7 @@
 
 ```bash
 cd %USERPROFILE%\.workbuddy\skills
-git clone <本仓库地址> chat-notepad
+git clone https://github.com/Kyle9257/chat-notepad.git chat-notepad
 ```
 
 之后 `git pull` 即可升级。
