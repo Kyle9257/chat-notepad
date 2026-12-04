@@ -71,6 +71,20 @@
 
 **24. 放大字号要连控件尺寸一起改。** 只把 `fBody` 从 9pt 改到 10.5pt，行高/标题栏/按钮高度不变会挤成一团。v1.3.0 的配套值：默认窗口 480×680、最小 360×460、`barH` 40、`pad` 14、行高基准 32、添加行 28、底部按钮 28。`theme.ps1` 管字号，`layout.ps1` 管位置，`tasklist.ps1` 管行内尺寸，三处要一起动。
 
+**25. `File.Replace` 不能传 `$null` 备份路径。** PowerShell 会把 `$null` 绑定成空字符串，.NET 抛「路径的形式不合法」。v1.3.0 因此每次原子写都要重试 8 次（退避累计约 900ms）才落到 `WriteAllText`，表现为点圆点切换状态卡一秒 —— 而且语法、日志都不报错，只有计时才能发现。正确做法是每次生成真实备份路径 `"$Path.$tag.bak"`，替换成功后删掉。重试降到 3 次即可。用 Stopwatch 量 `Save-NotepadData`：修复前 ~950ms，修复后 15–30ms。
+
+**26. `SuppressKeyPress` 只有 `KeyEventArgs` 有。** `MouseWheel` 的参数是 `MouseEventArgs`，写 `$_.SuppressKeyPress = $true` 会在滚动时抛「在此对象上找不到属性」并弹异常框、退出窗口。滚轮不需要压键，直接读 `$_.Delta`。反过来，`KeyDown` 里用 `switch ([string]$e.KeyCode)` 时，`switch` 脚本块内的 `$_` 是输入字符串（如 `'Oemplus'`），不是事件参数；必须先把 `$_` 存到 `$e`，再在分支里写 `$e.SuppressKeyPress`。
+
+**27. 事件处理器的异常不走外层 try/catch。** `np.ps1` 启动包装捕获不到 WinForms 事件里的异常，只会弹系统对话框然后退出，`wbnotepad-err.log` 里只有 `BOOT`。排查这类崩溃：把 `gui/` 与 `lib/` 复制到 `%TEMP%`，在主入口的 `Application.Run` 前注入带 try/catch 的调用（状态切换、添加、滚轮、快捷键），直接跑副本脚本看异常栈。滚轮事件可以用反射触发：
+
+```powershell
+$om = [System.Windows.Forms.Control].GetMethod('OnMouseWheel', [System.Reflection.BindingFlags]'Instance,NonPublic')
+$mea = (New-Object System.Windows.Forms.MouseEventArgs -ArgumentList @([System.Windows.Forms.MouseButtons]::None, 1, 10, 10, 120)).PSObject.BaseObject
+$om.Invoke($script:list, [object[]]@($mea))
+```
+
+注意要加 `.PSObject.BaseObject`，否则 PowerShell 传进去的是 `PSObject`，反射调用会报类型转换失败。
+
 ## 校验脚本改动
 
 改完 `.ps1` 先做语法检查，不要直接跑：

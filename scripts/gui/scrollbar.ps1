@@ -66,9 +66,11 @@ function Scroll-By([int]$deltaY) {
 # 事件绑定：控件创建完毕后由 main.ps1 调用
 function Bind-Scrollbar {
     $script:list.Add_MouseWheel({
+        # MouseEventArgs 没有 SuppressKeyPress（那是 KeyEventArgs 的成员）。
+        # 之前写这一行会在滚动时抛「找不到属性 SuppressKeyPress」，弹异常框并退出窗口。
+        $e = $_
         if (-not $script:scroll.Visible) { return }
-        $_.SuppressKeyPress = $true
-        $step = [int]([Math]::Sign($_.Delta) * (S 40))
+        $step = [int]([Math]::Sign($e.Delta) * (S 40))
         Set-ScrollOffset ($script:scrollOffset - $step)
     })
 

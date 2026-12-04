@@ -526,20 +526,23 @@ $form.Add_FormClosing({
 })
 
 $form.Add_KeyDown({
+    # switch 的脚本块里 $_ 会被换成 switch 的输入字符串，
+    # 直接写 $_.SuppressKeyPress 会对字符串赋值而抛异常。先把事件参数存到 $e。
+    $e = $_
     if ($script:editing) { return }
-    if ($_.Control) {
-        switch ([string]$_.KeyCode) {
-            'Oemplus'   { $_.SuppressKeyPress = $true; Set-Zoom ($script:Zoom + 0.1) }
-            'Add'       { $_.SuppressKeyPress = $true; Set-Zoom ($script:Zoom + 0.1) }
-            'OemMinus'  { $_.SuppressKeyPress = $true; Set-Zoom ($script:Zoom - 0.1) }
-            'Subtract'  { $_.SuppressKeyPress = $true; Set-Zoom ($script:Zoom - 0.1) }
-            'D0'        { $_.SuppressKeyPress = $true; Set-Zoom 1.0 }
-            'NumPad0'   { $_.SuppressKeyPress = $true; Set-Zoom 1.0 }
+    if ($e.Control) {
+        switch ([string]$e.KeyCode) {
+            'Oemplus'   { $e.SuppressKeyPress = $true; Set-Zoom ($script:Zoom + 0.1) }
+            'Add'       { $e.SuppressKeyPress = $true; Set-Zoom ($script:Zoom + 0.1) }
+            'OemMinus'  { $e.SuppressKeyPress = $true; Set-Zoom ($script:Zoom - 0.1) }
+            'Subtract'  { $e.SuppressKeyPress = $true; Set-Zoom ($script:Zoom - 0.1) }
+            'D0'        { $e.SuppressKeyPress = $true; Set-Zoom 1.0 }
+            'NumPad0'   { $e.SuppressKeyPress = $true; Set-Zoom 1.0 }
         }
         return
     }
-    if ($_.KeyCode -eq 'Escape') {
-        $_.SuppressKeyPress = $true
+    if ($e.KeyCode -eq 'Escape') {
+        $e.SuppressKeyPress = $true
         Set-Collapsed (-not $script:collapsed)
     }
 })

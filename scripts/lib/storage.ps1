@@ -5,22 +5,31 @@
 # 直接 WriteAllText 会让对端轮询读到半截 JSON，渲染成空清单。
 function Write-FileAtomic([string]$Path, [string]$Text) {
     $enc = New-Object System.Text.UTF8Encoding($false)
-    $tmp = "$Path.{0}.tmp" -f ([guid]::NewGuid().ToString('N').Substring(0, 8))
+    $tag = [guid]::NewGuid().ToString('N').Substring(0, 8)
+    $tmp = "$Path.$tag.tmp"
+    $bak = "$Path.$tag.bak"
     [System.IO.File]::WriteAllText($tmp, $Text, $enc)
-    for ($i = 0; $i -lt 8; $i++) {
+    for ($i = 0; $i -lt 3; $i++) {
         try {
             if (Test-Path -LiteralPath $Path) {
-                [System.IO.File]::Replace($tmp, $Path, $null, $false)
+                # PowerShell 会把 $null 绑定成空字符串，File.Replace 直接报「路径的形式不合法」，
+                # 8 次退避累计约 900ms，表现为每次点圆点都卡近一秒。必须给一个真实备份路径。
+                [System.IO.File]::Replace($tmp, $Path, $bak, $true)
             } else {
                 [System.IO.File]::Move($tmp, $Path)
             }
+            Remove-Item -LiteralPath $bak -Force -ErrorAction SilentlyContinue
             return
         } catch {
-            Start-Sleep -Milliseconds (25 * ($i + 1))
+            Remove-Item -LiteralPath $bak -Force -ErrorAction SilentlyContinue
+            if ($i -lt 2) { Start-Sleep -Milliseconds (20 * ($i + 1)) }
         }
     }
     try { [System.IO.File]::WriteAllText($Path, $Text, $enc) }
-    finally { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
+    finally {
+        Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $bak -Force -ErrorAction SilentlyContinue
+    }
 }
 
 function New-EmptyData {

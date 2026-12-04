@@ -2,6 +2,14 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.3.1] - 2026-12-04
+
+### 修复
+
+- **点圆点切换状态仍卡近一秒**：`Write-FileAtomic` 给 `File.Replace` 传了 `$null` 备份路径，PowerShell 把 `$null` 绑定成空字符串，.NET 直接报「路径的形式不合法」。8 次退避累计约 900ms 才落到兜底 `WriteAllText`，所以每次保存都慢。改为生成真实 `.bak` 临时路径，重试降到 3 次；实测单次保存从 ~950ms 降到 15–30ms
+- **滚动滚轮弹异常框并退出窗口**：`list.Add_MouseWheel` 里写了 `$_.SuppressKeyPress = $true`，但滚轮事件参数是 `MouseEventArgs`，没有这个属性（它是 `KeyEventArgs` 的成员）。条目多到需要滚动时必崩，已删
+- **`Ctrl` + `+` / `-` / `0` 潜在崩溃**：窗体 `KeyDown` 的 `switch ([string]$e.KeyCode)` 脚本块里 `$_` 会被换成输入字符串，再写 `$_.SuppressKeyPress` 就是对字符串赋值。改为先把事件参数存到 `$e`，全程用 `$e`
+
 ## [1.3.0] - 2026-12-04
 
 ### 修复
