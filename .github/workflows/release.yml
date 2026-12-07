@@ -35,7 +35,7 @@ jobs:
         run: |
           mkdir -p build/chat-notepad
           cp SKILL.md README.md LICENSE CHANGELOG.md build/chat-notepad/
-          cp -r scripts references build/chat-notepad/
+          cp -r scripts references assets build/chat-notepad/
           cd build
           zip -r ../chat-notepad.zip chat-notepad -x '*.DS_Store'
           cd ..
