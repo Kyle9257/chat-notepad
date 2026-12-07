@@ -59,9 +59,9 @@ $MaxWindows = 4
 $enc0 = New-Object System.Text.UTF8Encoding($false)
 
 # 公共模块：存储与进程协作。dot-source 后共享同一脚本作用域。
-. (Join-Path $SkillDir 'lib\storage.ps1')
-. (Join-Path $SkillDir 'lib\quickstore.ps1')
-. (Join-Path $SkillDir 'lib\ipc.ps1')
+. (Join-Path $PSScriptRoot 'storage.ps1')
+. (Join-Path $PSScriptRoot 'quickstore.ps1')
+. (Join-Path $PSScriptRoot 'ipc.ps1')
 
 # qcmd 是 qcmd-use 的简写：AI 读输出的 TEXT 直接执行，等价于一键下发收藏指令
 if ($Action.ToLower() -eq 'qcmd') { $Action = 'qcmd-use' }
@@ -368,7 +368,7 @@ try {
     'qcmd-paste' {
         $it = Use-Qcmd $Arg.Trim()
         if ($null -eq $it) { Write-Output "NOT_FOUND: $Arg"; exit 1 }
-        . (Join-Path $SkillDir 'lib\paste.ps1')
+        . (Join-Path $PSScriptRoot 'paste.ps1')
         $state = Send-QcmdToChat ([string]$it.text)
         Write-Output "PASTE_STATE=$state"
         Write-Output ([string]$it.text)

@@ -2,6 +2,12 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.5.4] - 2026-12-07
+
+### 变更
+
+- **脚本目录压平为一级**：`scripts/lib/` 与 `scripts/gui/` 下的 11 个模块合并进 `scripts/`，满足 WorkBuddy 技能平台「根目录/二级目录/文件」的两级结构限制，Release zip 可直接上传平台。`np.ps1` / `notepad-gui.ps1` / `main.ps1` 的 dot-source 路径改为同目录引用（`$PSScriptRoot`），功能无变化
+
 ## [1.5.3] - 2026-12-07
 
 ### 修复

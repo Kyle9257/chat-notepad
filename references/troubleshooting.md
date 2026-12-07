@@ -75,7 +75,7 @@
 
 **26. `SuppressKeyPress` 只有 `KeyEventArgs` 有。** `MouseWheel` 的参数是 `MouseEventArgs`，写 `$_.SuppressKeyPress = $true` 会在滚动时抛「在此对象上找不到属性」并弹异常框、退出窗口。滚轮不需要压键，直接读 `$_.Delta`。反过来，`KeyDown` 里用 `switch ([string]$e.KeyCode)` 时，`switch` 脚本块内的 `$_` 是输入字符串（如 `'Oemplus'`），不是事件参数；必须先把 `$_` 存到 `$e`，再在分支里写 `$e.SuppressKeyPress`。
 
-**27. 事件处理器的异常不走外层 try/catch。** `np.ps1` 启动包装捕获不到 WinForms 事件里的异常，只会弹系统对话框然后退出，`wbnotepad-err.log` 里只有 `BOOT`。排查这类崩溃：把 `gui/` 与 `lib/` 复制到 `%TEMP%`，在主入口的 `Application.Run` 前注入带 try/catch 的调用（状态切换、添加、滚轮、快捷键），直接跑副本脚本看异常栈。滚轮事件可以用反射触发：
+**27. 事件处理器的异常不走外层 try/catch。** `np.ps1` 启动包装捕获不到 WinForms 事件里的异常，只会弹系统对话框然后退出，`wbnotepad-err.log` 里只有 `BOOT`。排查这类崩溃：把 `scripts/` 下的模块复制到 `%TEMP%`，在主入口的 `Application.Run` 前注入带 try/catch 的调用（状态切换、添加、滚轮、快捷键），直接跑副本脚本看异常栈。滚轮事件可以用反射触发：
 
 ```powershell
 $om = [System.Windows.Forms.Control].GetMethod('OnMouseWheel', [System.Reflection.BindingFlags]'Instance,NonPublic')

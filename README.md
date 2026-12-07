@@ -117,19 +117,17 @@ git clone https://github.com/Kyle9257/chat-notepad.git chat-notepad
 └── scripts/
     ├── np.ps1                    # 命令行入口
     ├── notepad-gui.ps1           # 悬浮窗入口（薄包装）
-    ├── lib/
-    │   ├── storage.ps1           # 对话数据读写、原子写、内容哈希
-    │   ├── quickstore.ps1        # 快捷命令的全局 JSON 读写
-    │   ├── paste.ps1             # 粘贴指令到 WorkBuddy 对话输入框
-    │   └── ipc.ps1               # 窗口登记、pid、关闭哨兵
-    └── gui/
-        ├── main.ps1              # 窗体与控件、事件绑定、轮询
-        ├── theme.ps1             # 调色板、字体、S() 缩放
-        ├── layout.ps1            # 响应式布局、折叠、缩放、两页显隐
-        ├── tabs.ps1              # 顶部 Tab 切换
-        ├── tasklist.ps1          # 页1 行渲染、增量更新、排序、编辑
-        ├── quickcmd.ps1          # 页2 快捷命令渲染与送入对话栏
-        └── scrollbar.ps1         # 自绘深色滚动条（两页共用）
+    ├── main.ps1                  # 窗体与控件、事件绑定、轮询
+    ├── theme.ps1                 # 调色板、字体、S() 缩放
+    ├── layout.ps1                # 响应式布局、折叠、缩放、两页显隐
+    ├── tabs.ps1                  # 顶部 Tab 切换
+    ├── tasklist.ps1              # 页1 行渲染、增量更新、排序、编辑
+    ├── quickcmd.ps1              # 页2 快捷命令渲染与送入对话栏
+    ├── scrollbar.ps1             # 自绘深色滚动条（两页共用）
+    ├── storage.ps1               # 对话数据读写、原子写、内容哈希
+    ├── quickstore.ps1            # 快捷命令的全局 JSON 读写
+    ├── paste.ps1                 # 粘贴指令到 WorkBuddy 对话输入框
+    └── ipc.ps1                   # 窗口登记、pid、关闭哨兵
 ```
 
 ### 不装技能也能用
@@ -197,6 +195,7 @@ AI 会拉起窗口，把当前任务的目标和步骤写进去；每完成一�
 
 ## 最近更新
 
+- **v1.5.4**：脚本目录压平为一级（`scripts/lib/`、`scripts/gui/` 合并进 `scripts/`），满足 WorkBuddy 技能平台两级目录限制，可直接上传 zip
 - **v1.5.3**：修复 Tab 条右端没靠边——缩放手柄不再遮挡 Tab 条，背景铺满窗口宽度
 - **v1.5.2**：修复待办多了最后一行被裁切——滚动容器高度跟随内容总高，末行完整可见
 - **v1.5.1**：修复点 ▶ 后 WorkBuddy 退出最大化——只在窗口最小化时才还原，置前失败不发按键

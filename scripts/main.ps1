@@ -61,12 +61,12 @@ $script:tabFlag = "$($script:Data).tab"
 $script:enc0 = New-Object System.Text.UTF8Encoding($false)
 # 尽早写 pid，便于 np.ps1 判断窗口是否存活
 [System.IO.File]::WriteAllText($script:pidFile, [string]$PID, $script:enc0)
-$script:SkillDir = Split-Path -Parent $PSScriptRoot
+$script:SkillDir = $PSScriptRoot
 
-. (Join-Path $script:SkillDir 'lib\storage.ps1')
-. (Join-Path $script:SkillDir 'lib\quickstore.ps1')
-. (Join-Path $script:SkillDir 'lib\ipc.ps1')
-. (Join-Path $script:SkillDir 'lib\paste.ps1')
+. (Join-Path $PSScriptRoot 'storage.ps1')
+. (Join-Path $PSScriptRoot 'quickstore.ps1')
+. (Join-Path $PSScriptRoot 'ipc.ps1')
+. (Join-Path $PSScriptRoot 'paste.ps1')
 . (Join-Path $PSScriptRoot 'theme.ps1')
 . (Join-Path $PSScriptRoot 'scrollbar.ps1')
 . (Join-Path $PSScriptRoot 'tasklist.ps1')
