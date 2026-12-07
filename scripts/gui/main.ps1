@@ -736,6 +736,7 @@ $script:timer.Start()
 function Write-CtlDump([string]$Path) {
     $lines = New-Object System.Collections.Generic.List[string]
     $lines.Add("STATE zoom=$($script:Zoom) dpi=$($script:DpiScale) form=$($form.Width)x$($form.Height) collapsed=$($script:collapsed) tab=$($script:activeTab) all=$($script:renderAllCount) row=$($script:renderRowCount)")
+    $lines.Add("SCROLL offset=$($script:scrollOffset) contentH=$($script:scrollContentH) viewH=$($script:list.ClientSize.Height) listH=$($script:list.Height) contentTop=$($script:content.Top) contentH=$($script:content.Height)")
     $lines.Add("FORM back=$($form.BackColor.ToArgb().ToString('X8')) fore=$($form.ForeColor.ToArgb().ToString('X8')) loc=$($form.Left),$($form.Top) text=[$($form.Text)] session=[$($script:Session)] short=[$($script:Short)] data=[$($script:Data)]")
     $q = New-Object System.Collections.Queue
     $q.Enqueue((New-Object psobject -Property @{ C = $form; Depth = 0 }))
@@ -754,7 +755,7 @@ function Write-CtlDump([string]$Path) {
             $f = $child.ForeColor.ToArgb().ToString('X8')
             $ft = 'null'
             if ($null -ne $child.Font) { $ft = "$($child.Font.Name)/$([Math]::Round($child.Font.Size,1))" }
-            $lines.Add(("{0}{1} b={2} f={3} font={4} vis={5} {6}x{7} [{8}]" -f ('  ' * $node.Depth), $nm, $b, $f, $ft, $child.Visible, $child.Width, $child.Height, $txt))
+            $lines.Add(("{0}{1} b={2} f={3} font={4} vis={5} x={6} y={7} {8}x{9} [{10}]" -f ('  ' * $node.Depth), $nm, $b, $f, $ft, $child.Visible, $child.Left, $child.Top, $child.Width, $child.Height, $txt))
             if ($child.HasChildren) {
                 $q.Enqueue((New-Object psobject -Property @{ C = $child; Depth = ($node.Depth + 1) }))
             }

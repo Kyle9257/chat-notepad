@@ -150,8 +150,11 @@ function Apply-Layout {
 
     $script:listW = $W - $grid
     $list.SetBounds(0, $listTop, $script:listW, $listH)
-    # 内容区扣掉自绘滚动条宽度；滚动条压在右侧上层
-    $content.SetBounds(0, 0, ($script:listW - $script:ScrollW), $listH)
+    # 内容区扣掉自绘滚动条宽度；滚动条压在右侧上层。
+    # content 高度必须覆盖全部行，不能只等于视口高度：行超出 content 边界时，
+    # 滚到底最后一行会被父面板裁掉一截。高度取「视口」与「已有内容」的较大值。
+    $contentH = [Math]::Max($listH, [int]$script:scrollContentH)
+    $content.SetBounds(0, 0, ($script:listW - $script:ScrollW), $contentH)
     $scroll.SetBounds(($script:listW - $script:ScrollW), 0, $script:ScrollW, $listH)
     Update-Scrollbar
 

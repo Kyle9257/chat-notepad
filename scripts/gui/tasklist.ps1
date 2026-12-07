@@ -279,8 +279,12 @@ function RenderAll {
     $script:content.ResumeLayout()
 
     $script:scrollContentH = $ry
+    # content 高度必须覆盖全部行，否则滚到底最后一行会被父面板裁掉一截
+    $script:content.Height = [Math]::Max($script:list.ClientSize.Height, [int]$ry)
     # 行内容重建后滚动位置要收敛到合法范围
     if ($script:scrollOffset -gt ($ry - $script:list.ClientSize.Height)) {
+        $script:scrollOffset = 0
+        $script:content.Top = 0
         Set-ScrollOffset ($ry - $script:list.ClientSize.Height)
     }
     Update-Scrollbar
