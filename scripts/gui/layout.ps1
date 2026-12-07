@@ -158,7 +158,8 @@ function Apply-Layout {
     $scroll.SetBounds(($script:listW - $script:ScrollW), 0, $script:ScrollW, $listH)
     Update-Scrollbar
 
-    $gRight.SetBounds($W - $grid, $barH, $grid, $H - $barH - $grid)
+    # 右侧缩放手柄从 Tab 条下方开始，避免盖住 Tab 条右端留下一道深色竖条
+    $gRight.SetBounds($W - $grid, ($barH + $tabH), $grid, $H - $barH - $tabH - $grid)
     $gBottom.SetBounds(0, $H - $grid, $W - $grid, $grid)
     $gCorner.SetBounds($W - $grid, $H - $grid, $grid, $grid)
 
