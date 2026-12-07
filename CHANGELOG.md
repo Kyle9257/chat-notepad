@@ -2,6 +2,27 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.5.1] - 2026-12-07
+
+### 修复
+
+- **点 ▶ 后 WorkBuddy 退出最大化**：自动粘贴置前时无条件调用了 `ShowWindow(SW_RESTORE)`，该命令会把最大化窗口还原成普通窗口。现在只在窗口最小化时才还原；置前失败时不再发送按键，文本留在剪贴板并提示手动 Ctrl+V
+
+## [1.5.0] - 2026-12-07
+
+### 新增
+
+- **快捷命令页**：顶部 Tab 在「规划 / 待办」和「快捷命令」之间切换。常用指令按 `标签|指令` 收藏，Enter 保存，点 ▶ 直接粘贴进 WorkBuddy 对话输入框（只粘贴、不发送，确认后自己回车）。找不到窗口或粘贴失败时，文本留在剪贴板并提示手动 Ctrl+V
+- **个人习惯持久化**：收藏落在 `%USERPROFILE%\.workbuddy\notepad\quickcommands.json`，用户级全局一份，跨对话、跨重启都在，不受 `clear` 影响。每条记录使用次数和最近使用时间，用得越多排得越前
+- **AI 侧命令**：`qcmd-list` / `qcmd-add` / `qcmd-use`（简写 `qcmd`）/ `qcmd-paste` / `qcmd-rm` / `tab quick|plan`。AI 读 `qcmd` 输出的 TEXT 即可按收藏指令执行
+- 快捷命令页支持双击编辑指令、右键改标签 / 删除；两页共用列表与自绘深色滚动条
+
+### 实现
+
+- 新增 `lib/quickstore.ps1`（全局 JSON、原子写、写前重读防多窗口覆盖）、`lib/paste.ps1`（UIA 聚焦 + Ctrl+V 输入）、`gui/tabs.ps1`、`gui/quickcmd.ps1`
+- 切页走 `<data>.tab` 哨兵文件，600ms 内生效；`RenderAll` 按当前 Tab 分流，避免两套行控件互相干扰
+- 自动粘贴不用 `ValuePattern.SetValue`：Electron 里它只改 DOM、React 状态拿不到，回车发不出去；改为 UIA 只负责聚焦，输入走真实键盘事件
+
 ## [1.4.1] - 2026-12-04
 
 ### 修复

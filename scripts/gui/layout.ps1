@@ -55,6 +55,15 @@ function Set-BarLayout {
     $btnClose.SetBounds($closeX, (S 9), $btnW, $btnW)
 }
 
+function Set-TabLayout {
+    $pad = S 14
+    $tabW = S 118
+    $script:tabStrip.SetBounds(0, (S 40), $script:W, (S 30))
+    $script:tabPlan.SetBounds($pad, 0, $tabW, (S 30))
+    $script:tabQuick.SetBounds(($pad + $tabW + (S 6)), 0, $tabW, (S 30))
+    Set-TabLook
+}
+
 function Apply-Layout {
     Set-BarLayout
     if ($script:collapsed) { return }
@@ -63,6 +72,7 @@ function Apply-Layout {
     $grid = $script:Grip
     $pad = S 14
     $barH = S 40
+    $tabH = S 30
     $inner = $W - (2 * $pad) - $grid
     $rowH = S 32
 
@@ -70,15 +80,8 @@ function Apply-Layout {
     $script:BarH = $barH
     $script:RowH = $rowH
 
-    # 目标
-    $y = $barH + (S 6)
-    $lblGoal.SetBounds($pad, $y, $inner, (S 38))
-    $y += (S 38) + (S 4)
-    $sep1.SetBounds($pad, $y, $inner, 1)
-    $y += (S 6)
-    $lblSec1.SetBounds($pad, $y, (S 140), (S 18))
-    $y += (S 18) + (S 2)
-    $listTop = $y
+    Set-TabLayout
+    $bodyTop = $barH + $tabH + (S 6)
 
     # 底部自下而上
     $footH = S 28
@@ -91,11 +94,59 @@ function Apply-Layout {
     $listGap = S 6
     $noteGap = S 6
     $lblGap = S 2
-    # 垂直方向依次为：list → gap → 添加行 → gap → 速记标题 → gap → 速记框
-    $flex = $noteBottom - $listTop - ($listGap + $addH + $noteGap + $noteLblH + $lblGap)
-    if ($flex -lt (S 120)) { $flex = S 120 }
-    $listH = [int]($flex * 0.62)
-    $noteH = $flex - $listH
+
+    if ($script:activeTab -eq 'quick') {
+        # 页2：列表占满主体，添加行贴在底部
+        $lblQSec.SetBounds($pad, $bodyTop, (S 190), (S 18))
+        $lblQHint.SetBounds(($pad + (S 196)), $bodyTop, ($inner - (S 196)), (S 18))
+        $listTop = $bodyTop + (S 18) + (S 2)
+        $qAddH = S 46
+        $qAddY = $H - $grid - (S 8) - $qAddH
+        $listH = $qAddY - (S 6) - $listTop
+        if ($listH -lt (S 100)) { $listH = S 100 }
+        $txtQNew.SetBounds($pad, $qAddY, ($inner - (S 42)), $qAddH)
+        $btnQAdd.SetBounds($W - $grid - (S 38), $qAddY, (S 32), $qAddH)
+    } else {
+        # 页1：list → gap → 添加行 → gap → 速记标题 → gap → 速记框
+        $lblGoal.SetBounds($pad, $bodyTop, $inner, (S 38))
+        $y = $bodyTop + (S 38) + (S 4)
+        $sep1.SetBounds($pad, $y, $inner, 1)
+        $y += (S 6)
+        $lblSec1.SetBounds($pad, $y, (S 140), (S 18))
+        $y += (S 18) + (S 2)
+        $listTop = $y
+
+        $flex = $noteBottom - $listTop - ($listGap + $addH + $noteGap + $noteLblH + $lblGap)
+        if ($flex -lt (S 120)) { $flex = S 120 }
+        $listH = [int]($flex * 0.62)
+        $noteH = $flex - $listH
+
+        $addY = $listTop + $listH + $listGap
+        $txtNew.SetBounds($pad, $addY, ($inner - (S 42)), $addH)
+        $btnAdd.SetBounds($W - $grid - (S 38), $addY, (S 32), $addH)
+
+        $noteLblY = $addY + $addH + $noteGap
+        $lblSec2.SetBounds($pad, $noteLblY, (S 70), $noteLblH)
+        $txtNote.SetBounds($pad, ($noteLblY + $noteLblH + $lblGap), $inner, $noteH)
+
+        $script:pbarW = $inner
+        $pbarBg.SetBounds($pad, $pbarY, $inner, (S 5))
+        $pbarFg.Top = $pbarY
+        $pbarFg.Left = $pad
+        $pbarFg.Height = (S 5)
+
+        $gap = S 6
+        $bw1 = [int]($inner * 0.26)
+        $bw2 = [int]($inner * 0.26)
+        $bw3 = [int]($inner * 0.18)
+        $bx = $pad
+        $btnCopy.SetBounds($bx, $footY, $bw1, $footH); $bx += $bw1 + $gap
+        $btnClear.SetBounds($bx, $footY, $bw2, $footH); $bx += $bw2 + $gap
+        $btnReset.SetBounds($bx, $footY, $bw3, $footH); $bx += $bw3 + $gap
+        $hintW = $pad + $inner - $bx
+        $lblHint.Visible = ($hintW -gt (S 62))
+        if ($lblHint.Visible) { $lblHint.SetBounds($bx, ($footY + (S 3)), $hintW, (S 18)) }
+    }
 
     $script:listW = $W - $grid
     $list.SetBounds(0, $listTop, $script:listW, $listH)
@@ -104,39 +155,11 @@ function Apply-Layout {
     $scroll.SetBounds(($script:listW - $script:ScrollW), 0, $script:ScrollW, $listH)
     Update-Scrollbar
 
-    $addY = $listTop + $listH + $listGap
-    $txtNew.SetBounds($pad, $addY, ($inner - (S 42)), $addH)
-    $btnAdd.SetBounds($W - $grid - (S 38), $addY, (S 32), $addH)
-
-    $noteLblY = $addY + $addH + $noteGap
-    $lblSec2.SetBounds($pad, $noteLblY, (S 70), $noteLblH)
-    $txtNote.SetBounds($pad, ($noteLblY + $noteLblH + $lblGap), $inner, $noteH)
-
-    $script:pbarW = $inner
-    $pbarBg.SetBounds($pad, $pbarY, $inner, (S 5))
-    $pbarFg.Top = $pbarY
-    $pbarFg.Left = $pad
-    $pbarFg.Height = (S 5)
-
-    # 底部按钮：宽度按比例分，剩给提示语
-    $gap = S 6
-    $bw1 = [int]($inner * 0.26)
-    $bw2 = [int]($inner * 0.26)
-    $bw3 = [int]($inner * 0.18)
-    $bx = $pad
-    $btnCopy.SetBounds($bx, $footY, $bw1, $footH); $bx += $bw1 + $gap
-    $btnClear.SetBounds($bx, $footY, $bw2, $footH); $bx += $bw2 + $gap
-    $btnReset.SetBounds($bx, $footY, $bw3, $footH); $bx += $bw3 + $gap
-    $hintW = $pad + $inner - $bx
-    $lblHint.Visible = ($hintW -gt (S 62))
-    if ($lblHint.Visible) { $lblHint.SetBounds($bx, ($footY + (S 3)), $hintW, (S 18)) }
-
-    # 缩放手柄
     $gRight.SetBounds($W - $grid, $barH, $grid, $H - $barH - $grid)
     $gBottom.SetBounds(0, $H - $grid, $W - $grid, $grid)
     $gCorner.SetBounds($W - $grid, $H - $grid, $grid, $grid)
 
-    Sync-Progress
+    if ($script:activeTab -eq 'plan') { Sync-Progress }
 }
 
 function Sync-Progress {
@@ -150,12 +173,23 @@ function Sync-Progress {
     $pbarFg.Width = [int]($script:pbarW * $pct)
 }
 
+# 折叠 /  Tab 切换都走这里：list 与滚动条两页共用，始终随窗口主体显隐。
 function Set-BodyVisible([bool]$v) {
-    foreach ($ctl in @($lblGoal, $sep1, $lblSec1, $list, $txtNew, $btnAdd, $lblSec2, $txtNote,
-                     $pbarBg, $pbarFg, $btnCopy, $btnClear, $btnReset, $lblHint,
-                     $gRight, $gBottom, $gCorner)) {
-        $ctl.Visible = $v
+    $plan = ($script:activeTab -eq 'plan')
+    $script:tabStrip.Visible = $v
+    $list.Visible = $v
+    foreach ($ctl in @($lblGoal, $sep1, $lblSec1, $txtNew, $btnAdd, $lblSec2, $txtNote,
+                       $pbarBg, $pbarFg, $btnCopy, $btnClear, $btnReset, $lblHint)) {
+        $ctl.Visible = ($v -and $plan)
     }
+    foreach ($ctl in @($lblQSec, $txtQNew, $btnQAdd, $lblQHint)) {
+        $ctl.Visible = ($v -and -not $plan)
+    }
+    foreach ($ctl in @($gRight, $gBottom, $gCorner)) { $ctl.Visible = $v }
+}
+
+function Set-PageVisible([bool]$plan) {
+    Set-BodyVisible (-not $script:collapsed)
 }
 
 function Set-Collapsed([bool]$v) {
@@ -223,6 +257,13 @@ function Set-Zoom([double]$target) {
     $btnReset.Font = $script:fSmall
     $cmsRow.Font = $script:fSmall
     $cmsEmpty.Font = $script:fSmall
+    $script:tabPlan.Font = $script:fSmall
+    $script:tabQuick.Font = $script:fSmall
+    $lblQSec.Font = $script:fSmall
+    $lblQHint.Font = $script:fSmall
+    $txtQNew.Font = $script:fBody
+    $btnQAdd.Font = $script:fSym
+    if ($null -ne $script:cmsQ) { $script:cmsQ.Font = $script:fSmall }
 
     Apply-Layout
     RenderAll

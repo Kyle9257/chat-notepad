@@ -111,6 +111,8 @@ function Sync-FromDisk {
 # ---------------- 整表重建（只在数量/顺序/文字变化时调用） ----------------
 function RenderAll {
     $script:renderAllCount++
+    # 两页共用同一个视口 / 滚动条，按当前 Tab 决定渲染哪套行
+    if ($script:activeTab -eq 'quick') { RenderQuickAll; return }
     $d = $script:doc
     RenderStats
 

@@ -60,7 +60,11 @@ $enc0 = New-Object System.Text.UTF8Encoding($false)
 
 # 公共模块：存储与进程协作。dot-source 后共享同一脚本作用域。
 . (Join-Path $SkillDir 'lib\storage.ps1')
+. (Join-Path $SkillDir 'lib\quickstore.ps1')
 . (Join-Path $SkillDir 'lib\ipc.ps1')
+
+# qcmd 是 qcmd-use 的简写：AI 读输出的 TEXT 直接执行，等价于一键下发收藏指令
+if ($Action.ToLower() -eq 'qcmd') { $Action = 'qcmd-use' }
 
 switch ($Action.ToLower()) {
 
@@ -319,6 +323,64 @@ try {
         Write-Output "TITLE_SET: $($d.title)"
     }
 
+    'qcmd-list' {
+        $a = @((Get-QcmdData).items)
+        if ($a.Count -eq 0) { Write-Output '(无快捷命令)' }
+        $i = 1
+        foreach ($it in $a) {
+            $preview = ([string]$it.text) -replace "`r?`n", ' '
+            if ($preview.Length -gt 70) { $preview = $preview.Substring(0, 70) + '…' }
+            Write-Output ("{0}. [{1}] {2}  (id:{3}, uses:{4})" -f $i, $it.label, $preview, $it.id, $it.uses)
+            $i++
+        }
+        Write-Output "TOTAL=$($a.Count)"
+        Write-Output "STORE=$(Get-QcmdPath)"
+    }
+
+    'qcmd-add' {
+        $parts = $Arg -split '\|', 2
+        if ($parts.Count -eq 2) {
+            $label = $parts[0].Trim()
+            $text = $parts[1].Trim()
+        } else {
+            $label = ''
+            $text = $Arg.Trim()
+        }
+        if ([string]::IsNullOrWhiteSpace($text)) { Write-Output 'ERROR: missing text'; exit 1 }
+        $it = Add-Qcmd $label $text
+        Write-Output "ADDED id=$($it.id) label=$($it.label)"
+    }
+
+    'qcmd-rm' {
+        if ([string]::IsNullOrWhiteSpace($Arg)) { Write-Output 'ERROR: missing id'; exit 1 }
+        $ok = Remove-Qcmd $Arg.Trim()
+        Write-Output "REMOVED=$ok"
+    }
+
+    'qcmd-use' {
+        $it = Use-Qcmd $Arg.Trim()
+        if ($null -eq $it) { Write-Output "NOT_FOUND: $Arg"; exit 1 }
+        Write-Output "USES=$($it.uses)"
+        Write-Output 'TEXT:'
+        Write-Output ([string]$it.text)
+    }
+
+    'qcmd-paste' {
+        $it = Use-Qcmd $Arg.Trim()
+        if ($null -eq $it) { Write-Output "NOT_FOUND: $Arg"; exit 1 }
+        . (Join-Path $SkillDir 'lib\paste.ps1')
+        $state = Send-QcmdToChat ([string]$it.text)
+        Write-Output "PASTE_STATE=$state"
+        Write-Output ([string]$it.text)
+    }
+
+    'tab' {
+        $want = $Arg.Trim().ToLower()
+        if ($want -notin @('plan', 'quick')) { Write-Output 'ERROR: tab must be plan|quick'; exit 1 }
+        try { [System.IO.File]::WriteAllText("$Data.tab", $want, $enc0) } catch { }
+        Write-Output "TAB_SET: $want"
+    }
+
     'windows' {
         $recs = @(Get-WindowRecords | Sort-Object { [string]$_.ts })
         if ($recs.Count -eq 0) { Write-Output 'NO_WINDOWS' }
@@ -371,7 +433,7 @@ try {
     }
 
     default {
-        Write-Output 'USAGE: np.ps1 <open|list|add|addmany|goal|note|title|do|done|todo|rm|clear|clear-done|windows|close|closeall> [arg] [-Title text] [-Data path] [-Json]'
+        Write-Output 'USAGE: np.ps1 <open|list|add|addmany|goal|note|title|do|done|todo|rm|clear|clear-done|qcmd-list|qcmd-add|qcmd-rm|qcmd-use|qcmd|qcmd-paste|tab|windows|close|closeall> [arg] [-Title text] [-Data path] [-Json]'
         exit 1
     }
 }

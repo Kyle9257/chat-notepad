@@ -89,6 +89,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "$np" open
 
 数据按**对话**隔离，落在 `<工作区>\.workbuddy\notepad\sessions\<短码>.json`，不需要你算路径；要指定数据文件就追加 `-Data "绝对路径.json"`。
 
+**两个页面**：顶部 Tab 切换「规划 / 待办」与「快捷命令」。快捷命令是用户级全局收藏，落在 `%USERPROFILE%\.workbuddy\notepad\quickcommands.json`，跨对话、跨重启都在。每条按 `标签|指令` 添加，点 ▶ 把指令粘贴进 WorkBuddy 对话输入框（只粘贴、不发送），失败时文本留在剪贴板并提示手动粘贴。
+
 标题之后还能改：
 
 ```powershell
@@ -143,6 +145,8 @@ WINDOW: running pid=12345
 | 拖右边缘 / 底边 / 右下角 | 改窗口尺寸（默认 480×680，最小 360×460） |
 | `Ctrl` + `+` / `-` / `0` | 放大、缩小、恢复字号（0.8×–1.8×） |
 | `Esc` | 折叠 / 展开 |
+| 点顶部「快捷命令」Tab | 切到页2；`标签\|指令` 后 Enter 收藏，点 ▶ 送入对话栏 |
+| 双击快捷命令文字 / 右键 | 编辑指令、改标签、删除；使用次数自动累加并置顶 |
 
 所以**不要凭对话记忆假设清单还是原样**：用户可能已经改了文字、删了条目、重排了顺序。以 `list` 结果为准，引用一律用 id。
 
@@ -152,6 +156,18 @@ WINDOW: running pid=12345
 - 引用条目用序号或 6 位 id（`3803a6`）。序号随列表顺序变化，id 稳定，跨轮次引用 id 更稳。
 - 不要在正文里贴 `list` 的完整原始输出，用户已经能看见窗口。
 - 用户手动勾过的项以 `list` 结果为准，与对话记录冲突时不辩解，按文件状态继续。
+
+## 快捷命令（AI 侧）
+
+```powershell
+& $np qcmd-list                 # 列出全部收藏（含 id / 使用次数）
+& $np qcmd-add "标签|指令文本"   # 新增，指令可多行
+& $np qcmd-use <id|序号>        # 记录一次使用并输出指令原文，AI 可直接照做
+& $np qcmd <id|序号>            # qcmd-use 的简写
+& $np qcmd-paste <id|序号>      # 记录使用并把指令粘贴进 WorkBuddy 对话输入框
+& $np qcmd-rm <id|序号>         # 删除
+& $np tab quick                 # 让窗口切到快捷命令页（plan 切回页1）
+```
 
 ## 平台与限制
 

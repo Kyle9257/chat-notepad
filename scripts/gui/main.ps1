@@ -57,21 +57,29 @@ if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Path $dir -Force | Ou
 $script:pidFile   = "$($script:Data).pid"
 $script:stateFile = "$($script:Data).pos"
 $script:closeFlag = "$($script:Data).close"
+$script:tabFlag = "$($script:Data).tab"
 $script:enc0 = New-Object System.Text.UTF8Encoding($false)
 # 尽早写 pid，便于 np.ps1 判断窗口是否存活
 [System.IO.File]::WriteAllText($script:pidFile, [string]$PID, $script:enc0)
 $script:SkillDir = Split-Path -Parent $PSScriptRoot
 
 . (Join-Path $script:SkillDir 'lib\storage.ps1')
+. (Join-Path $script:SkillDir 'lib\quickstore.ps1')
 . (Join-Path $script:SkillDir 'lib\ipc.ps1')
+. (Join-Path $script:SkillDir 'lib\paste.ps1')
 . (Join-Path $PSScriptRoot 'theme.ps1')
 . (Join-Path $PSScriptRoot 'scrollbar.ps1')
 . (Join-Path $PSScriptRoot 'tasklist.ps1')
+. (Join-Path $PSScriptRoot 'tabs.ps1')
+. (Join-Path $PSScriptRoot 'quickcmd.ps1')
 . (Join-Path $PSScriptRoot 'layout.ps1')
 
 # ---------------- 数据与归属校验 ----------------
 $script:doc = Get-NotepadData
 $script:dataHash = ''
+# 快捷命令是用户级全局数据，启动时读取一次，之后由轮询同步其它窗口的改动
+$script:qcmdDoc = Get-QcmdData
+$script:qcmdHash = Get-QcmdHash $script:qcmdDoc
 
 # 数据文件里的 session 与本窗口不一致，说明 -Data 指到了别的对话。
 # 宁可直接退出也不能继续写，否则就是「A 对话更新到 B」。
@@ -230,6 +238,9 @@ Enable-Drag $lblTitle
 Enable-Drag $lblTag
 Enable-Drag $lblBadge
 
+# ---------------- 顶部 Tab ----------------
+[void](New-TabStrip $form)
+
 # 标题与短码都来自数据文件，所以 `title "新标题"` 能热改，不用重开窗。
 function Sync-Title {
     $t = [string]$script:doc.title
@@ -342,6 +353,43 @@ $txtNote.BackColor = Cl $Pal.Bg3
 $txtNote.ForeColor = Cl $Pal.Fg
 $txtNote.Font = $script:fBody
 $form.Controls.Add($txtNote)
+
+# ---------------- 快捷命令页专属 ----------------
+$lblQSec = New-Object System.Windows.Forms.Label
+$lblQSec.Text = '快捷命令 · 标签|指令'
+$lblQSec.ForeColor = Cl $Pal.Dim
+$lblQSec.Font = $script:fSmall
+$lblQSec.AutoSize = $false
+$lblQSec.AutoEllipsis = $true
+$form.Controls.Add($lblQSec)
+
+$lblQHint = New-Object System.Windows.Forms.Label
+$lblQHint.Text = 'Enter 收藏 · Shift+Enter 换行 · ▶ 送入对话栏'
+$lblQHint.ForeColor = Cl $Pal.Dim
+$lblQHint.Font = $script:fSmall
+$lblQHint.AutoSize = $false
+$lblQHint.TextAlign = 'MiddleRight'
+$lblQHint.AutoEllipsis = $true
+$form.Controls.Add($lblQHint)
+
+$txtQNew = New-Object System.Windows.Forms.TextBox
+$txtQNew.Multiline = $true
+$txtQNew.AcceptsReturn = $true
+$txtQNew.ScrollBars = 'Vertical'
+$txtQNew.BorderStyle = 'FixedSingle'
+$txtQNew.BackColor = Cl $Pal.Bg3
+$txtQNew.ForeColor = Cl $Pal.Fg
+$txtQNew.Font = $script:fBody
+$form.Controls.Add($txtQNew)
+
+$btnQAdd = New-Object System.Windows.Forms.Label
+$btnQAdd.Text = '+'
+$btnQAdd.TextAlign = 'MiddleCenter'
+$btnQAdd.BackColor = Cl $Pal.Bg2
+$btnQAdd.ForeColor = Cl $Pal.Accent
+$btnQAdd.Font = $script:fSym
+$btnQAdd.Cursor = 'Hand'
+$form.Controls.Add($btnQAdd)
 
 # ---------------- 进度条 ----------------
 $pbarBg = New-Object System.Windows.Forms.Panel
@@ -532,17 +580,27 @@ $txtNote.Add_Leave({ Update-NoteScroll })
 # ---------------- 内联编辑框的事件 ----------------
 # 1.3.x 拆分文件时这四条丢了：当时只剩双击进编辑，出不来。
 $txtEdit.Add_KeyDown({
-    if ($_.KeyCode -eq 'Enter') { $_.SuppressKeyPress = $true; Finish-Edit $true }
-    elseif ($_.KeyCode -eq 'Escape') { $_.SuppressKeyPress = $true; Finish-Edit $false }
+    $e = $_
+    if ($e.KeyCode -eq 'Enter') {
+        $e.SuppressKeyPress = $true
+        if ($script:activeTab -eq 'quick') { Finish-QEdit $true } else { Finish-Edit $true }
+    } elseif ($e.KeyCode -eq 'Escape') {
+        $e.SuppressKeyPress = $true
+        if ($script:activeTab -eq 'quick') { Finish-QEdit $false } else { Finish-Edit $false }
+    }
 })
 # 焦点转移到别的输入框（添加行 / 速记）时走这条；点行内 Label 不会触发 Leave，
-# 那条路靠 tasklist.ps1 里的 Stop-Edit。
-$txtEdit.Add_Leave({ Finish-Edit $true })
+# 那条路靠 tasklist.ps1 / quickcmd.ps1 里的 Stop-ActiveEdit。
+$txtEdit.Add_Leave({
+    if ($script:activeTab -eq 'quick') { Finish-QEdit $true } else { Finish-Edit $true }
+})
 
 # 点列表空白、标题栏、底部按钮等非行区域也要退出编辑
 foreach ($c in @($bar, $lblTitle, $lblTag, $lblBadge, $lblGoal, $list, $content, $txtNew, $txtNote,
-                 $btnAdd, $btnCopy, $btnClear, $btnReset, $pbarBg)) {
-    if ($null -ne $c) { $c.Add_MouseDown({ Stop-Edit }) }
+                 $btnAdd, $btnCopy, $btnClear, $btnReset, $pbarBg,
+                 $script:tabStrip, $script:tabPlan, $script:tabQuick,
+                 $lblQSec, $lblQHint, $txtQNew, $btnQAdd)) {
+    if ($null -ne $c) { $c.Add_MouseDown({ Stop-ActiveEdit }) }
 }
 # 切到别的窗口也算离开，不然编辑框会一直挂在最上面
 $form.Add_Deactivate({ Stop-Edit })
@@ -552,6 +610,22 @@ $btnClose.Add_Click({ $form.Close() })
 $btnCopy.Add_Click({ Copy-All })
 $btnClear.Add_Click({ Clear-Done })
 $btnReset.Add_Click({ Reset-All })
+
+# 快捷命令页：Enter 收藏（Shift+Enter 换行），点 ▶ 送入对话栏
+$txtQNew.Add_KeyDown({
+    if ($_.KeyCode -eq 'Enter' -and -not $_.Shift) {
+        $_.SuppressKeyPress = $true
+        Add-QcmdFromInput
+    }
+})
+$btnQAdd.Add_Click({ Add-QcmdFromInput })
+[void](New-QcmdMenus)
+$script:qHintTimer = New-Object System.Windows.Forms.Timer
+$script:qHintTimer.Interval = 2200
+$script:qHintTimer.Add_Tick({
+    $script:qHintTimer.Stop()
+    $script:lblQHint.Text = 'Enter 收藏 · Shift+Enter 换行 · ▶ 送入对话栏'
+})
 
 
 # ---------------- 窗体事件 ----------------
@@ -601,6 +675,7 @@ $form.Add_FormClosing({
     try { Save-UiState } catch { }
     if ($script:timer) { $script:timer.Stop() }
     if ($script:renderTimer) { $script:renderTimer.Stop() }
+    if ($script:qHintTimer) { $script:qHintTimer.Stop() }
     Remove-Item -LiteralPath $script:pidFile -Force -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath $script:closeFlag -Force -ErrorAction SilentlyContinue
     # 退出时撤掉自己的窗口登记（用户直接点 × 的情况也要撤），别处枚举才不会看到幽灵窗口
@@ -634,9 +709,21 @@ $form.Add_KeyDown({
 # 内容哈希比对：本地写入时已登记哈希，轮询不会再重渲染一遍。
 function Check-External {
     if (Test-Path $script:closeFlag) { $form.Close(); return }
+    # AI 侧 np.ps1 tab quick|plan 写这个哨兵，窗口下一轮切页（比模拟鼠标点击可靠）
+    if (Test-Path $script:tabFlag) {
+        try {
+            $want = ([System.IO.File]::ReadAllText($script:tabFlag)).Trim()
+            if ($want -eq 'quick' -or $want -eq 'plan') { Set-ActiveTab $want }
+        } catch {
+            ("[{0}] TAB_SWITCH_FAILED {1}" -f (Get-Date -Format 's'), $_.Exception.Message) |
+                Out-File -FilePath "$env:TEMP\wbnotepad-err.log" -Encoding UTF8 -Append
+        }
+        Remove-Item -LiteralPath $script:tabFlag -Force -ErrorAction SilentlyContinue
+    }
     if ($script:editing -or $script:dragging) { return }
     Sync-FromDisk
     Sync-Title
+    Sync-QcmdFromDisk
 }
 
 $script:timer = New-Object System.Windows.Forms.Timer
@@ -648,7 +735,7 @@ $script:timer.Start()
 # 排障用：设置 NP_DUMP=<文件路径> 启动窗口，1 秒后把每个控件的 BackColor / ForeColor / Font 写进该文件。
 function Write-CtlDump([string]$Path) {
     $lines = New-Object System.Collections.Generic.List[string]
-    $lines.Add("STATE zoom=$($script:Zoom) dpi=$($script:DpiScale) form=$($form.Width)x$($form.Height) collapsed=$($script:collapsed) all=$($script:renderAllCount) row=$($script:renderRowCount)")
+    $lines.Add("STATE zoom=$($script:Zoom) dpi=$($script:DpiScale) form=$($form.Width)x$($form.Height) collapsed=$($script:collapsed) tab=$($script:activeTab) all=$($script:renderAllCount) row=$($script:renderRowCount)")
     $lines.Add("FORM back=$($form.BackColor.ToArgb().ToString('X8')) fore=$($form.ForeColor.ToArgb().ToString('X8')) loc=$($form.Left),$($form.Top) text=[$($form.Text)] session=[$($script:Session)] short=[$($script:Short)] data=[$($script:Data)]")
     $q = New-Object System.Collections.Queue
     $q.Enqueue((New-Object psobject -Property @{ C = $form; Depth = 0 }))
@@ -689,6 +776,7 @@ if ($env:NP_DUMP -or (Test-Path "$env:TEMP\np-dump-on")) {
 }
 
 Sync-Title
+Set-TabLook
 Apply-Layout
 RenderAll
 Bind-Scrollbar
@@ -699,6 +787,7 @@ if ($script:collapsed) {
 }
 $form.Add_Shown({
     $form.Activate()
-    $txtNew.Focus() | Out-Null
+    if ($script:activeTab -eq 'quick') { $txtQNew.Focus() | Out-Null }
+    else { $txtNew.Focus() | Out-Null }
 })
 [System.Windows.Forms.Application]::Run($form)

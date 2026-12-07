@@ -25,6 +25,7 @@
 - **双向同步**：AI 改数据文件，窗口 600ms 内刷新；你在窗口里改的，AI 下一轮也读得到
 - **折叠**：点 `—` 或按 `Esc` 收成一条标题栏，不挡视线
 - **一键复制**：把清单导成 `[ ] / [>] / [x]` 纯文本，直接贴回对话
+- **快捷命令页**：顶部 Tab 切到页2，收藏重复发送的指令；点 ▶ 直接粘贴到对话输入框（不自动发送），用得越多排得越前。收藏是用户级全局文件，跨对话、跨重启都在
 - **零依赖**：PowerShell + WinForms，不用装任何第三方库
 
 ## 安装
@@ -72,14 +73,18 @@ git clone https://github.com/Kyle9257/chat-notepad.git chat-notepad
     ├── np.ps1                    # 命令行入口
     ├── notepad-gui.ps1           # 悬浮窗入口（薄包装）
     ├── lib/
-    │   ├── storage.ps1           # JSON 读写、原子写、内容哈希
+    │   ├── storage.ps1           # 对话数据读写、原子写、内容哈希
+    │   ├── quickstore.ps1        # 快捷命令的全局 JSON 读写
+    │   ├── paste.ps1             # 粘贴指令到 WorkBuddy 对话输入框
     │   └── ipc.ps1               # 窗口登记、pid、关闭哨兵
     └── gui/
         ├── main.ps1              # 窗体与控件、事件绑定、轮询
         ├── theme.ps1             # 调色板、字体、S() 缩放
-        ├── layout.ps1            # 响应式布局、折叠、缩放
-        ├── tasklist.ps1          # 行渲染、增量更新、排序、编辑
-        └── scrollbar.ps1         # 自绘深色滚动条
+        ├── layout.ps1            # 响应式布局、折叠、缩放、两页显隐
+        ├── tabs.ps1              # 顶部 Tab 切换
+        ├── tasklist.ps1          # 页1 行渲染、增量更新、排序、编辑
+        ├── quickcmd.ps1          # 页2 快捷命令渲染与送入对话栏
+        └── scrollbar.ps1         # 自绘深色滚动条（两页共用）
 ```
 
 ### 不装技能也能用
@@ -112,6 +117,10 @@ $np = "$env:USERPROFILE\.workbuddy\skills\chat-notepad\scripts\np.ps1"
 & $np list                     # 查看当前状态
 & $np title "改个标题"          # 热改窗口标题
 & $np windows                  # 列出桌面所有记事本窗口
+& $np qcmd-list                # 列出快捷命令收藏
+& $np qcmd-add "标签|指令"      # 收藏一条重复指令
+& $np qcmd <序号|id>           # 输出指令原文，AI 可直接执行
+& $np tab quick                # 让窗口切到快捷命令页
 & $np close                    # 关闭本对话的窗口
 ```
 
@@ -128,6 +137,9 @@ $np = "$env:USERPROFILE\.workbuddy\skills\chat-notepad\scripts\np.ps1"
 | 按住文字上下拖 | 调整顺序，松手生效 |
 | 右键条目 | 标记完成 / 退回待办 / 编辑 / 复制这一行 / 删除 |
 | 右键空白 | 复制全部 / 清空已完成 / 重置 |
+| 点顶部「快捷命令」 | 切到页2；输入 `标签\|指令` 后 Enter 收藏 |
+| 页2 点 ▶ | 记录使用次数并把指令粘贴到对话输入框（不发送） |
+| 页2 双击文字 / 右键 | 编辑指令、改标签、删除 |
 | 拖右边缘、底边、右下角 | 改窗口尺寸 |
 | `Ctrl` + `+` / `-` / `0` | 字号放大 / 缩小 / 恢复 |
 | `Esc` | 折叠 / 展开 |

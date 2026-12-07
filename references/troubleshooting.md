@@ -98,6 +98,12 @@ $om.Invoke($script:list, [object[]]@($mea))
 
 **33. 提交后立刻 `RenderAll` 会吃掉当前这一次交互。** `Finish-Edit` 若同步重建行控件，正在派发事件的那个控件会被 `Dispose`：同一次双击的第二下、圆点的 `Click` 都收不到，表现为「改完 A 双击 B 进不去编辑」。用 1ms 定时器（`Request-RenderAll`）延后一拍，等消息处理完再重建；重建后编辑框位置要按新行高重算。
 
+**34. 两个 Tab 共用同一套列表 / 滚动条控件。** `list` / `content` / `scroll` / `thumb` 不复制第二份，`RenderAll` 开头按 `$script:activeTab` 分流，`RenderQuickAll` 只重建行、绝不回调 `RenderAll`（会递归）。切页顺序固定：`Set-PageVisible` → `Apply-Layout`（list 尺寸变了）→ `Set-ScrollOffset 0` → `RenderAll` → `Update-Scrollbar`。顺序错了滚动位置会按上一页的内容高度收敛，表现为切过去看不到最后几行。
+
+**35. AI 侧切页走哨兵文件，不要模拟鼠标。** `np.ps1 tab quick|plan` 写 `<data>.tab`，窗口轮询读到后 `Set-ActiveTab` 并删文件。AI 工具进程里 `Add-Type` 被沙箱拦，UIA 也拿不到 WinForms `Label` 的 `InvokePattern`，模拟点击这条路不通。
+
+**36. 自动粘贴只让 UIA 负责聚焦，输入必须走 Ctrl+V。** WorkBuddy 是 Electron，`ValuePattern.SetValue` 只改 DOM 值、React 状态收不到，按回车发不出内容。进程名是 `WorkBuddy-app`（有多个实例，取 `MainWindowHandle` 非空的那个），先 `ShowWindow(SW_RESTORE)` + `SetForegroundWindow`，再用 UIA 找 `ControlType.Edit` 聚焦，最后 `SendKeys.SendWait('^v')`。找不到 Edit 控件时保留原有焦点直接 Ctrl+V；任何失败都把文本留在剪贴板，界面提示手动粘贴。
+
 ## 校验脚本改动
 
 改完 `.ps1` 先做语法检查，不要直接跑：
