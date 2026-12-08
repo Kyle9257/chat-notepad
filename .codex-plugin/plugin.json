@@ -1,0 +1,42 @@
+{
+  "name": "chat-notepad",
+  "version": "2.0.0",
+  "description": "Keep a native Windows task notepad beside Codex conversations, with live goals, checklists, progress, notes, and reusable commands.",
+  "author": {
+    "name": "Kyle"
+  },
+  "homepage": "https://github.com/Kyle9257/chat-notepad",
+  "repository": "https://github.com/Kyle9257/chat-notepad",
+  "license": "MIT",
+  "keywords": [
+    "codex",
+    "productivity",
+    "task-tracking",
+    "notepad",
+    "windows",
+    "winforms"
+  ],
+  "requires_local_executor": true,
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Conversation Notepad",
+    "shortDescription": "Track tasks in a desktop window",
+    "longDescription": "Conversation Notepad opens an always-on-top Windows companion for the current Codex conversation. Codex and the user can update goals, task status, progress, notes, and reusable commands while keeping each conversation isolated. It requires the Windows desktop executor because the interface runs locally with PowerShell and WinForms.",
+    "developerName": "Kyle",
+    "category": "Productivity",
+    "capabilities": [
+      "Track task plans",
+      "Update checklist progress",
+      "Store reusable commands"
+    ],
+    "websiteURL": "https://github.com/Kyle9257/chat-notepad",
+    "supportURL": "https://github.com/Kyle9257/chat-notepad/issues",
+    "logo": "./assets/icon-512.png",
+    "composerIcon": "./assets/icon-512.png",
+    "defaultPrompt": "Open the conversation notepad and track this task.",
+    "brandColor": "#D9B943",
+    "screenshots": [
+      "./assets/screenshot.png"
+    ]
+  }
+}

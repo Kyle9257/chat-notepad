@@ -1,5 +1,7 @@
 # 升级 3：多对话记事本（v1.4.0）改造方案
 
+> 历史文档：本文记录 v1.x 基于 WorkBuddy 的多窗口升级方案，路径和环境变量均为旧版设计。v2 当前结构与安装方式请以根目录 README 和 `skills/chat-notepad/references/` 为准。
+
 ## 结论
 
 不新增程序。现有 `open` 本身就是「一次调用 = 一个独立 powershell 进程 + 一个独立 WinForms 窗体」，

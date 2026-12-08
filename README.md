@@ -1,20 +1,20 @@
 # 对话记事本 (chat-notepad)
 
-> 长对话里步骤一刷就过，规划容易忘、重复指令打不完 —— 这个技能在桌面常驻一个悬浮窗，**盯住任务规划**，并把**常用指令**收在旁边一键送入对话。
+> 长对话里步骤一刷就过，规划容易忘、重复指令打不完 —— 这个 Codex Plugin 在桌面常驻一个悬浮窗，**盯住任务规划**，并把**常用指令**收在旁边一键送入对话。
 
 ![platform](https://img.shields.io/badge/platform-Windows-blue)
 ![license](https://img.shields.io/badge/license-MIT-green)
 ![powershell](https://img.shields.io/badge/PowerShell-5.0%2B-5391FE)
 
-![对话记事本 v1.10.0 界面截图](assets/screenshot.png)
+![对话记事本 v2.0.0 界面截图](assets/screenshot.png)
 
-一个 WorkBuddy / Claude Code 技能包，外加一个真正的 Windows 桌面悬浮窗。无边框、置顶、可拖动，深色主题，默认 480×680。只做两件事：**任务规划**和**快捷命令**。
+一个面向 Codex 的 Windows 插件。插件内置 `chat-notepad` Skill 和 WinForms 桌面悬浮窗：Skill 负责判断何时开启及如何同步进度，当前 PowerShell 托管的界面负责窗口、状态、持久化与多会话隔离。无边框、置顶、可拖动，深色主题；逻辑基准为 480×680，默认 Zoom 1.2 时实际为 576×816。
 
 ## 功能一：任务规划
 
 把当前目标、待办、完成进度一直摆在眼前，不随对话滚动消失。AI 每完成一步自动打勾，你也能在窗口里直接勾选，双向同步。
 
-**窗口结构（v1.10.2）**：顶部为透明图标、版本与最小化 / 最大化还原 / 关闭按钮，图标按自身宽高比撑满首行；下一行是左侧信号灯与当前对话主题，进度和归属短码靠右贴在同一行。左侧横杆、竖杆与底杆连续圆滑衔接。下方保留待办清单、添加行、速记框、进度条和底部三个操作按钮。
+**窗口结构（v2.0.0）**：顶部为透明图标、版本与最小化 / 最大化还原 / 关闭按钮，图标按自身宽高比撑满首行；下一行是左侧信号灯与当前对话主题，进度和归属短码靠右贴在同一行。左侧横杆、竖杆与底杆连续圆滑衔接。下方保留待办清单、添加行、速记框、进度条和底部三个操作按钮。
 
 当前进行项控制整窗配色：L1 绿、L2 黄、L3 红；L4 保留紫色并亮红灯，无进行项恢复绿色。完成勾始终为绿色。最小化后可从任务栏恢复，Esc 继续支持折叠。
 
@@ -30,7 +30,7 @@
 命令示例：
 
 ```powershell
-$np = "$env:USERPROFILE\.workbuddy\skills\chat-notepad\scripts\np.ps1"
+$np = Resolve-Path '.\skills\chat-notepad\scripts\np.ps1' # 仓库开发模式
 & $np open -Title "排查启动崩溃"   # 开窗，标题即对话主题
 & $np goal "排查启动崩溃"         # 设目标
 & $np addmany @'
@@ -60,8 +60,8 @@ PROGRESS: 1/3
 
 - **顶部 Tab 切换**：「规划 / 待办」与「快捷命令」两页，窗口里点一下即切；AI 侧用 `tab quick` / `tab plan`
 - **收藏**：在页2 输入框按 `标签|指令` 格式输入，Enter 保存（指令可多行，Shift+Enter 换行）；AI 侧用 `qcmd-add "标签|指令"`
-- **一键送入**：点行首 ▶，指令直接粘贴进 WorkBuddy 对话输入框（**只粘贴、不发送**，确认后自己回车）。找不到窗口或置前失败时，文本留在剪贴板并提示手动 Ctrl+V，不误触别的输入框
-- **个人习惯绑定**：收藏落在 `%USERPROFILE%\.workbuddy\notepad\quickcommands.json`，用户级全局一份，跨对话、跨重启都在，不受 `clear` 影响；多窗口并发写每次先重读再改，互不覆盖
+- **一键送入**：点行首 ▶，指令直接粘贴进 Codex / ChatGPT 桌面对话输入框（**只粘贴、不发送**，确认后自己回车）。找不到窗口或置前失败时，文本留在剪贴板并提示手动 Ctrl+V，不误触别的输入框
+- **个人习惯绑定**：收藏落在 `%USERPROFILE%\.codex\chat-notepad\quickcommands.json`，用户级全局一份，跨对话、跨重启都在，不受 `clear` 影响；首次运行会迁移旧 `.workbuddy` 收藏
 - **使用历史**：每条记录使用次数和最近使用时间，用得越多排得越前（热词置顶），同次数保持收藏顺序
 - **随手管理**：双击指令文字编辑，右键改标签 / 删除；AI 侧 `qcmd-list` / `qcmd` / `qcmd-paste` / `qcmd-rm`
 
@@ -75,67 +75,57 @@ PROGRESS: 1/3
 & $np tab quick                # 让窗口切到快捷命令页
 ```
 
+## Plugin 结构
+
+根目录 `plugin.json` 是 Agent Plugins 可移植清单，Codex 也可使用 `.codex-plugin/plugin.json` 兼容清单。两者共同声明这是一个仅桌面可用的 Plugin；宿主从 `skills/` 发现内置 Skill。窗口程序与参考资料跟随 Skill 一起打包，因此 Skill 被加载后可以使用相对路径稳定定位运行入口。
+
 ## 安装
 
-### 方式一：下载 Release（最简单）
+### 方式一：从 GitHub Marketplace 安装
 
-1. 到 [Releases](../../releases) 下载最新的 `chat-notepad.zip`
-2. 解压，把整个 `chat-notepad` 文件夹放到：
-
-   ```
-   %USERPROFILE%\.workbuddy\skills\
-   ```
-
-   项目级安装则放到 `<项目目录>\.workbuddy\skills\`
-3. 重启 WorkBuddy
-
-### 方式二：git clone
-
-```bash
-cd %USERPROFILE%\.workbuddy\skills
-git clone https://github.com/Kyle9257/chat-notepad.git chat-notepad
+```powershell
+codex plugin marketplace add Kyle9257/chat-notepad
+codex plugin add chat-notepad@chat-notepad
 ```
 
-之后 `git pull` 即可升级。
+### 方式二：加载本地开发副本
 
-### 方式三：让 AI 帮你装
+```powershell
+git clone https://github.com/Kyle9257/chat-notepad.git
+Set-Location chat-notepad
+codex plugin marketplace add .
+codex plugin add chat-notepad@chat-notepad
+```
 
-把 zip 交给 WorkBuddy，说一句：
+之后在仓库中执行 `git pull` 即可更新开发副本。Release 中的 `chat-notepad-plugin.zip` 用于离线分发和归档；解压后同样可以在其根目录执行后两条本地安装命令。
 
-> 帮我把这个技能装到用户级技能目录，并重启后生效
+### 方式三：让 Codex 帮你安装
+
+把仓库地址或解压后的插件目录交给 Codex，说一句：
+
+> 帮我注册并启用这个本地 Codex Plugin
 
 ### 装完的目录结构
 
 ```
-~/.workbuddy/skills/chat-notepad/
-├── SKILL.md                      # 技能主文件，AI 读这个
+chat-notepad/
+├── plugin.json                    # Agent Plugins 可移植清单
+├── .codex-plugin/
+│   └── plugin.json               # Codex 兼容清单、展示信息与 Skill 入口
 ├── README.md
 ├── CHANGELOG.md
 ├── LICENSE
-├── references/                   # 按需加载的详细文档
-│   ├── commands.md               # 完整命令表 + 数据格式
-│   └── troubleshooting.md        # 排障 + 改脚本前必读
-├── assets/                       # 截图与图标，不参与运行
-└── scripts/
-    ├── np.ps1                    # 命令行入口
-    ├── notepad-gui.ps1           # 悬浮窗入口（薄包装）
-    ├── state-app.ps1             # 状态容器：$script:App / $script:Ui
-    ├── main.ps1                  # 主程序：路径、窗体创建、dot-source 顺序、启动
-    ├── boot-controls.ps1         # 启动段：控件搭建（标题栏、列表、速记、底部按钮）
-    ├── boot-events.ps1           # 启动段：事件绑定、右键菜单、外部改动轮询
-    ├── theme.ps1                 # 调色板、字体、S() 缩放
-    ├── layout.ps1                # 响应式布局、折叠、缩放、两页显隐
-    ├── tabs.ps1                  # 顶部 Tab 切换
-    ├── view-task.ps1             # 页1 渲染层：行外观、摘要、增量与整表重建
-    ├── view-anim.ps1             # 动效层：呼吸、闪光、横幅、进度过渡
-    ├── data-mutate.ps1           # 数据变更层：状态切换、增删排序、清空重置
-    ├── act-task.ps1              # 页1 交互层：内联编辑、速记滚动、右键菜单
-    ├── quickcmd.ps1              # 页2 快捷命令渲染与送入对话栏
-    ├── scrollbar.ps1             # 自绘深色滚动条（两页共用）
-    ├── storage.ps1               # 对话数据读写、原子写、内容哈希
-    ├── quickstore.ps1            # 快捷命令的全局 JSON 读写
-    ├── paste.ps1                 # 粘贴指令到 WorkBuddy 对话输入框
-    └── ipc.ps1                   # 窗口登记、pid、关闭哨兵
+├── assets/                       # Plugin 商店图标与截图
+└── skills/
+    └── chat-notepad/
+        ├── SKILL.md              # Codex 工作流与调用纪律
+        ├── icon.png              # 窗口运行时图标
+        ├── icon-titlebar.png
+        ├── references/           # 命令与排障文档
+        └── scripts/
+            ├── np.ps1            # 命令行入口
+            ├── notepad-gui.ps1   # 悬浮窗入口
+            └── ...               # 窗口、数据、交互与 IPC 模块
 ```
 
 ### 不装技能也能用
@@ -143,7 +133,7 @@ git clone https://github.com/Kyle9257/chat-notepad.git chat-notepad
 只想用窗口、不需要 AI 联动：
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File ".\chat-notepad\scripts\np.ps1" open
+powershell -NoProfile -ExecutionPolicy Bypass -File ".\chat-notepad\skills\chat-notepad\scripts\np.ps1" open
 ```
 
 ## 用法
@@ -152,7 +142,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File ".\chat-notepad\scripts\np.p
 
 > 开启记事本
 
-AI 会拉起窗口，把当前任务的目标和步骤写进去；每完成一步，窗口里的圆点自己变成勾。完整命令表见 [references/commands.md](references/commands.md)。
+Codex 会拉起窗口，把当前任务的目标和步骤写进去；每完成一步，窗口里的圆点自己变成勾。完整命令表见 [skills/chat-notepad/references/commands.md](skills/chat-notepad/references/commands.md)。
 
 ### 窗口里怎么操作
 
@@ -178,19 +168,20 @@ AI 会拉起窗口，把当前任务的目标和步骤写进去；每完成一�
 任务规划按对话独立一份，快捷命令用户级全局一份：
 
 ```
-<工作区>/.workbuddy/notepad/sessions/<短码>.json          # 该对话的待办与速记
-%USERPROFILE%/.workbuddy/notepad/windows/<短码>.json      # 窗口登记（全局，一个窗口一份）
-%USERPROFILE%/.workbuddy/notepad/quickcommands.json       # 快捷命令收藏（全局，跨对话共享）
+<工作区>/.codex/chat-notepad/sessions/<短码>.json         # 该对话的待办与速记
+%USERPROFILE%/.codex/chat-notepad/windows/<短码>.json     # 窗口登记（全局，一个窗口一份）
+%USERPROFILE%/.codex/chat-notepad/quickcommands.json      # 快捷命令收藏（全局，跨对话共享）
 ```
 
 短码来自会话 ID 的 SHA256 前 8 位。纯 JSON，可以直接编辑，窗口会自动刷新。数据同目录下的 `.pid` 用于单例检测，`.pos` 记住窗口位置、尺寸、折叠状态和字号。
 
-没有会话 ID 时（普通终端手动跑）退回 `<工作区>/.workbuddy/notepad/notepad.json`，一个工作区一份。
+Codex 中优先使用 `CODEX_THREAD_ID` / `CODEX_SESSION_ID`。没有会话 ID 时（普通终端手动跑）退回 `<工作区>/.codex/chat-notepad/notepad.json`，一个工作区一份。首次打开会自动迁移同会话的旧 `.workbuddy/notepad` 数据。
 
 ## 环境要求
 
 - **Windows 10 / 11**（依赖 WinForms 与 WMI，不支持 macOS / Linux）
 - Windows PowerShell 5.0+ 或 PowerShell 7+
+- Codex 本地桌面执行器（Plugin 清单已标记 `requires_local_executor`）
 - 无需第三方依赖
 
 ## 已知限制
@@ -198,11 +189,12 @@ AI 会拉起窗口，把当前任务的目标和步骤写进去；每完成一�
 - 靠 600ms 轮询感知外部改动，不是毫秒级
 - 编辑条目或拖动排序时，外部改动会延后到停手后才同步
 - 同一份数据只允许一个窗口；桌面最多同时 4 个窗口（每个对话一个），第 5 个会淘汰最久没活动的那个
-- 快捷命令送入对话靠模拟 Ctrl+V，WorkBuddy 输入框不是标准 UIA Edit；多个 WorkBuddy 窗口时固定取第一个主窗口
+- 快捷命令送入对话靠 UI Automation 聚焦与模拟 Ctrl+V；多个 Codex / ChatGPT 桌面窗口并存时取首个可用主窗口
 - 界面状态（位置 / 尺寸 / 折叠 / 字号）按数据文件分别记忆
 
 ## 最近更新
 
+- **v2.0.0**：重构为 Codex Plugin——新增可移植 `plugin.json` 与 `.codex-plugin/plugin.json` 兼容清单，Skill、运行脚本和参考资料迁入 `skills/chat-notepad/`；会话归属接入 `CODEX_THREAD_ID`，数据迁至 `.codex/chat-notepad` 并自动兼容旧 `.workbuddy` 数据；快捷命令支持 Codex / ChatGPT 桌面窗口
 - **v1.13.0**：每行按自己的等级固定配色——写进规划是什么级别就显示什么颜色，不再随「执行到哪一行」切换；删掉 v1.9.0 的 `$LvColors` 皮肤覆盖（那是行色漂移的根因）；`main.ps1` 拆出 `boot-controls` / `boot-events`
 - **v1.12.0**：`tasklist.ps1` 拆成 `view-anim` / `view-task` / `data-mutate` / `act-task` 四层，依赖单向；修「写规划不分级」——分级升级为硬性纪律，每条待办都要判「做错了回滚成本多大」
 - **v1.11.0**：脚本状态收敛——跨模块可变状态统一进 `state-app.ps1` 的 `$script:App` / `$script:Ui` 两个容器，各模块不再自持状态变量（行为零变化，为后续拆文件铺路）
@@ -222,16 +214,16 @@ AI 会拉起窗口，把当前任务的目标和步骤写进去；每完成一�
 
 ## 卸载
 
-删除 `~/.workbuddy/skills/chat-notepad` 目录即可。各工作区的 `.workbuddy/notepad/` 和 `%USERPROFILE%\.workbuddy\notepad\quickcommands.json` 需要单独清理。
+在 Codex Plugins 中禁用或卸载 `Conversation Notepad`。各工作区的 `.codex/chat-notepad/` 和 `%USERPROFILE%\.codex\chat-notepad\` 是用户数据，需要时再单独清理；旧版 `.workbuddy/notepad/` 不会被自动删除。
 
 ## 开发
 
 ```powershell
 # 直接跑
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts/np.ps1 open
+powershell -NoProfile -ExecutionPolicy Bypass -File skills/chat-notepad/scripts/np.ps1 open
 ```
 
-改完 `scripts/*.ps1` 后务必确认文件仍是 **UTF-8 with BOM** —— PowerShell 5.1 读无 BOM 的 UTF-8 会把中文解析成乱码。CI 里也有这项检查。
+改完 `skills/chat-notepad/scripts/*.ps1` 后务必确认入口脚本仍是 **UTF-8 with BOM** —— PowerShell 5.1 读无 BOM 的 UTF-8 会把中文解析成乱码。CI 里也有这项检查。
 
 ## License
 

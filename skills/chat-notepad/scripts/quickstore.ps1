@@ -2,7 +2,16 @@
 # 依赖 storage.ps1 的 Write-FileAtomic；由 np.ps1 与 GUI 共同 dot-source。
 
 function Get-QcmdPath {
-    return (Join-Path $env:USERPROFILE '.workbuddy\notepad\quickcommands.json')
+    $path = Join-Path $env:USERPROFILE '.codex\chat-notepad\quickcommands.json'
+    if (-not (Test-Path -LiteralPath $path)) {
+        $legacy = Join-Path $env:USERPROFILE '.workbuddy\notepad\quickcommands.json'
+        if (Test-Path -LiteralPath $legacy) {
+            $dir = Split-Path -Parent $path
+            if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
+            try { Copy-Item -LiteralPath $legacy -Destination $path -ErrorAction Stop } catch { }
+        }
+    }
+    return $path
 }
 
 # 容错读取：坏 JSON / 空文件 / 缺字段都返回空清单，不抛异常

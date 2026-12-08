@@ -20,10 +20,9 @@ $SkillDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 
 # ---------------- 对话归属 ----------------
 # 归属键取当前进程环境里的会话 ID：同一对话内恒定，换对话自然换成另一份数据、另一个窗口。
-# 窗口进程由 WMI 创建、不继承环境变量（实测 CODEBUDDY_SESSION_ID 为空），
-# 所以下面必须把它作为命令行参数显式递下去。
+# 窗口进程由 WMI 创建、不继承环境变量，所以下面必须把它作为命令行参数显式递下去。
 if ([string]::IsNullOrWhiteSpace($Session)) {
-    foreach ($n in @('CODEBUDDY_SESSION_ID', 'CLAUDE_SESSION_ID', 'WB_SESSION_ID')) {
+    foreach ($n in @('CODEX_THREAD_ID', 'CODEX_SESSION_ID', 'CODEBUDDY_SESSION_ID', 'CLAUDE_SESSION_ID', 'WB_SESSION_ID')) {
         $v = [Environment]::GetEnvironmentVariable($n)
         if (-not [string]::IsNullOrWhiteSpace($v)) { $Session = $v.Trim(); break }
     }
@@ -41,10 +40,10 @@ $Workspace = (Get-Location).Path
 
 if ([string]::IsNullOrWhiteSpace($Data)) {
     if ($Short) {
-        $Data = Join-Path $Workspace ".workbuddy\notepad\sessions\$Short.json"
+        $Data = Join-Path $Workspace ".codex\chat-notepad\sessions\$Short.json"
     } else {
         # 没有会话 ID（普通终端手动跑）时退回旧版：一个工作区一个文件、一个窗口
-        $Data = Join-Path $Workspace '.workbuddy\notepad\notepad.json'
+        $Data = Join-Path $Workspace '.codex\chat-notepad\notepad.json'
     }
 }
 $Data = [System.IO.Path]::GetFullPath($Data)
@@ -56,7 +55,7 @@ $CloseFlag = "$Data.close"
 $GuiScript = Join-Path $SkillDir 'notepad-gui.ps1'
 
 # 桌面允许多个记事本并存：每个对话一份数据、一份窗口登记，互不干扰。
-$GlobalDir  = Join-Path $env:USERPROFILE '.workbuddy\notepad'
+$GlobalDir  = Join-Path $env:USERPROFILE '.codex\chat-notepad'
 $WinDir     = Join-Path $GlobalDir 'windows'
 $MaxWindows = 4
 $enc0 = New-Object System.Text.UTF8Encoding($false)
@@ -172,13 +171,17 @@ switch ($Action.ToLower()) {
             exit 0
         }
 
-        # 旧版单文件迁移：仅当本对话第一次开窗、sessions 目录还是空的，才认领旧数据。
-        # 已经有别的对话在用就不能迁移，否则就是「A 的内容跑到 B」。
+        # v2 插件迁移：优先认领同一会话的旧 WorkBuddy 数据；找不到时，才在
+        # sessions 目录为空的前提下认领旧版单文件，避免把 A 对话的数据写进 B。
         if ($Short -and -not (Test-Path -LiteralPath $Data)) {
-            $legacy = Join-Path $Workspace '.workbuddy\notepad\notepad.json'
+            $legacySession = Join-Path $Workspace ".workbuddy\notepad\sessions\$Short.json"
+            $legacySingle = Join-Path $Workspace '.workbuddy\notepad\notepad.json'
             $sessDir = Split-Path -Parent $Data
             $sibling = @(Get-ChildItem -LiteralPath $sessDir -Filter '*.json' -File -ErrorAction SilentlyContinue)
-            if ($sibling.Count -eq 0 -and (Test-Path -LiteralPath $legacy)) {
+            $legacy = if (Test-Path -LiteralPath $legacySession) { $legacySession }
+                      elseif ($sibling.Count -eq 0 -and (Test-Path -LiteralPath $legacySingle)) { $legacySingle }
+                      else { '' }
+            if ($legacy) {
                 $raw = ''
                 try { $raw = [System.IO.File]::ReadAllText($legacy, [System.Text.Encoding]::UTF8) } catch { }
                 if (-not [string]::IsNullOrWhiteSpace($raw)) {
@@ -230,6 +233,9 @@ try {
 } catch {
     ("[{0}] {1}`r`n{2}`r`n" -f (Get-Date -Format 's'), `$_.Exception.Message, `$_.ScriptStackTrace) |
         Out-File -FilePath '$escLog' -Encoding UTF8 -Append
+} finally {
+    # 运行期间保留启动脚本供进程身份校验，窗口退出后立即清理。
+    Remove-Item -LiteralPath `$MyInvocation.MyCommand.Path -Force -ErrorAction SilentlyContinue
 }
 "@
         $encBom = New-Object System.Text.UTF8Encoding($true)

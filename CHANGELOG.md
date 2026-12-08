@@ -2,6 +2,32 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [Unreleased]
+
+### 修复
+
+- 新增标准 Marketplace 清单与 OpenAI Skill 展示元数据，修正两份 Plugin 清单的 `defaultPrompt` 类型。
+- 窗口进程识别同时校验命令行、临时启动脚本和会话数据路径，避免陈旧 PID 被复用后误杀无关 PowerShell 进程。
+- GUI 退出后自动删除 `%TEMP%` 中的临时启动脚本。
+- 移除 `Form.Deactivate` 上的 PowerShell 回调，避免切换窗口或视觉回归时触发“当前线程没有可用 Runspace”的未处理异常。
+- 发布流水线增加官方 Schema、Skill frontmatter、全部 PowerShell 语法与 BOM、tag 版本一致性检查。
+
+### 规划
+
+- 记录 C# WinForms 原生界面的分阶段迁移方案，目标是让界面进程完全脱离 PowerShell，同时保持现有 JSON 协议和命令兼容。
+
+## [2.0.0] - 2026-12-08
+
+### 变更
+
+- **重构为 Codex Plugin**：新增 Agent Plugins 可移植 `plugin.json` 与 `.codex-plugin/plugin.json` Codex 兼容清单，声明展示信息、能力、图标、截图及 `skills/` 入口。
+- 清单标记 `requires_local_executor: true`，明确该 Plugin 依赖本机 Windows PowerShell / WinForms，不能在云端执行器运行。
+- `SKILL.md`、运行脚本、窗口图标和参考文档迁入 `skills/chat-notepad/`，形成可独立发现和打包的插件内 Skill。
+- Release 工作流改为校验插件清单和 Skill 结构，并发布 `chat-notepad-plugin.zip`。
+- 会话归属优先读取 `CODEX_THREAD_ID` / `CODEX_SESSION_ID`；数据目录迁至工作区与用户目录下的 `.codex/chat-notepad`。
+- 首次运行自动迁移同会话的旧 `.workbuddy/notepad` 数据和快捷命令收藏，不删除旧数据。
+- 快捷命令粘贴优先识别 Codex / ChatGPT 桌面窗口，同时保留 WorkBuddy 兼容。
+
 ## [1.13.0] - 2026-12-08
 
 ### 变更

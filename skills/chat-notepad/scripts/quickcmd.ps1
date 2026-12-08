@@ -162,8 +162,8 @@ function Invoke-Qcmd([string]$key) {
     switch ($state) {
         'PASTED_UIA'  { Set-QcmdHint '已粘贴到对话栏，回车即发送' }
         'PASTED_KEYS' { Set-QcmdHint '已粘贴到对话栏，回车即发送' }
-        'NO_WINDOW'   { Set-QcmdHint '未找到 WorkBuddy 窗口，已复制，请手动 Ctrl+V' }
-        'FOCUS_FAILED' { Set-QcmdHint 'WorkBuddy 未置前，已复制，请手动 Ctrl+V' }
+        'NO_WINDOW'   { Set-QcmdHint '未找到 Codex 对话窗口，已复制，请手动 Ctrl+V' }
+        'FOCUS_FAILED' { Set-QcmdHint 'Codex 未置前，已复制，请手动 Ctrl+V' }
         default       { Set-QcmdHint '粘贴失败，已复制，请手动 Ctrl+V' }
     }
 }

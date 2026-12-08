@@ -59,7 +59,7 @@ public class NpMenuColors : ProfessionalColorTable {
 # ---------------- 路径与模块 ----------------
 # 归属：np.ps1 会传 -Data / -Session / -Short。三者都缺时退回旧版全局单文件模式。
 if ([string]::IsNullOrWhiteSpace($Data)) {
-    $Data = Join-Path $env:USERPROFILE '.workbuddy\notepad\notepad.json'
+    $Data = Join-Path $env:USERPROFILE '.codex\chat-notepad\notepad.json'
 }
 $script:Data = [System.IO.Path]::GetFullPath($Data)
 $script:Session = [string]$Session

@@ -1,0 +1,7 @@
+interface:
+  display_name: "Conversation Notepad"
+  short_description: "Track Codex tasks in an always-on-top Windows window"
+  icon_small: "./icon-titlebar.png"
+  icon_large: "./icon.png"
+  brand_color: "#D9B943"
+  default_prompt: "Use $chat-notepad to open a desktop checklist and track this task."

@@ -149,8 +149,9 @@ foreach ($c in @($bar, $lblTitle, $lblTag, $lblBadge, $lblGoal, $script:Ui.list,
                  $lblQSec, $lblQHint, $txtQNew, $btnQAdd)) {
     if ($null -ne $c) { $c.Add_MouseDown({ Stop-ActiveEdit }) }
 }
-# 切到别的窗口也算离开，不然编辑框会一直挂在最上面
-$form.Add_Deactivate({ Stop-Edit })
+# 不绑定 Form.Deactivate：它由 WM_ACTIVATE 触发，在 PowerShell 托管 WinForms
+# 中可能进入没有默认 Runspace 的原生回调线程。编辑提交由 Leave、Enter、Escape
+# 和界面内 MouseDown 路径负责；切回窗口后仍可继续或显式提交当前编辑。
 
 $btnClose.Add_Click({ $form.Close() })
 $btnMin.Add_Click({ $form.WindowState = 'Minimized' })

@@ -5,7 +5,7 @@
 # 桌面不再只允许一个窗口：每个对话（session）一份登记文件，互不干扰。
 # 依赖调用方提供 $Data / $WinDir / $enc0（未提供则在此兜底）。
 if ([string]::IsNullOrWhiteSpace($WinDir)) {
-    $WinDir = Join-Path $env:USERPROFILE '.workbuddy\notepad\windows'
+    $WinDir = Join-Path $env:USERPROFILE '.codex\chat-notepad\windows'
 }
 if ($null -eq $enc0) { $enc0 = New-Object System.Text.UTF8Encoding($false) }
 
@@ -37,6 +37,37 @@ function Remove-WindowRecord([string]$s) {
     Remove-Item -LiteralPath $p -Force -ErrorAction SilentlyContinue
 }
 
+# 只把由本插件生成、且绑定到指定数据文件的临时启动进程视为记事本窗口。
+# 单看 powershell/pwsh 进程名无法防止陈旧 PID 被系统复用后误杀其他终端。
+function Test-NotepadProcess([int]$procId, [string]$dataPath) {
+    if ($procId -le 0 -or [string]::IsNullOrWhiteSpace($dataPath)) { return $false }
+    $pr = Get-Process -Id $procId -ErrorAction SilentlyContinue
+    if (-not $pr -or $pr.ProcessName -notmatch '^(powershell|pwsh)$') { return $false }
+
+    $cmdLine = ''
+    try {
+        $wp = Get-CimInstance -ClassName Win32_Process -Filter "ProcessId = $procId" -ErrorAction Stop
+        $cmdLine = [string]$wp.CommandLine
+    } catch {
+        try {
+            $wp = Get-WmiObject -Class Win32_Process -Filter "ProcessId = $procId" -ErrorAction Stop
+            $cmdLine = [string]$wp.CommandLine
+        } catch { return $false }
+    }
+
+    if ([string]::IsNullOrWhiteSpace($cmdLine)) { return $false }
+    $m = [regex]::Match($cmdLine, '(?i)(?:"(?<path>[^\"]*\\wbnotepad-[0-9a-f]{8}\.ps1)"|(?<path>[^\s\"]*\\wbnotepad-[0-9a-f]{8}\.ps1))')
+    if (-not $m.Success) { return $false }
+    $launchPath = $m.Groups['path'].Value
+    if (-not (Test-Path -LiteralPath $launchPath -PathType Leaf)) { return $false }
+
+    try {
+        $launchText = [System.IO.File]::ReadAllText($launchPath)
+        $escapedData = $dataPath.Replace("'", "''")
+        return $launchText.Contains("-Data '$escapedData'")
+    } catch { return $false }
+}
+
 # 枚举全部存活窗口，顺手清掉死进程留下的登记。
 function Get-WindowRecords {
     $out = @()
@@ -51,9 +82,7 @@ function Get-WindowRecords {
         if ($null -ne $rec) {
             $procId = 0
             if ([int]::TryParse([string]$rec.pid, [ref]$procId)) {
-                $pr = Get-Process -Id $procId -ErrorAction SilentlyContinue
-                # pid 会被复用，进程名对不上就当窗口已退出
-                if ($pr -and $pr.ProcessName -match '^(powershell|pwsh)$') { $alive = $true }
+                $alive = Test-NotepadProcess $procId ([string]$rec.data)
             }
         }
         if ($alive) { $out += $rec }
@@ -74,7 +103,7 @@ function Close-WindowRecord($rec) {
             Start-Sleep -Milliseconds 100
             if (-not (Get-Process -Id $procId -ErrorAction SilentlyContinue)) { break }
         }
-        if (Get-Process -Id $procId -ErrorAction SilentlyContinue) {
+        if (Test-NotepadProcess $procId $dp) {
             Stop-Process -Id $procId -Force -ErrorAction SilentlyContinue
             # 强杀是异步的，返回时进程可能还没被回收；等一小会儿，调用方紧接着查登记才不会误判存活
             for ($k = 0; $k -lt 5; $k++) {
@@ -94,9 +123,11 @@ function Get-WindowPidAt([string]$PidPath) {
     try {
         $raw = [System.IO.File]::ReadAllText($PidPath).Trim()
         if (-not $raw) { return $null }
-        $p = Get-Process -Id ([int]$raw) -ErrorAction SilentlyContinue
-        # pid 会被系统复用，进程名对不上就当窗口已退出，顺手清掉陈旧 pid 文件
-        if ($p -and $p.ProcessName -match '^(powershell|pwsh)$') { return $p.Id }
+        $procId = [int]$raw
+        $dataPath = if ($PidPath.EndsWith('.pid', [System.StringComparison]::OrdinalIgnoreCase)) {
+            $PidPath.Substring(0, $PidPath.Length - 4)
+        } else { '' }
+        if (Test-NotepadProcess $procId $dataPath) { return $procId }
         Remove-Item -LiteralPath $PidPath -Force -ErrorAction SilentlyContinue
     } catch { }
     return $null

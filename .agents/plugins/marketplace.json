@@ -1,0 +1,27 @@
+{
+  "name": "chat-notepad",
+  "metadata": {
+    "description": "Conversation Notepad plugin marketplace",
+    "version": "1.0.0"
+  },
+  "plugins": [
+    {
+      "name": "chat-notepad",
+      "description": "Track Codex tasks in an always-on-top Windows desktop window.",
+      "version": "2.0.0",
+      "author": {
+        "name": "Kyle"
+      },
+      "source": {
+        "source": "local",
+        "path": "./"
+      },
+      "category": "productivity",
+      "tags": [
+        "windows",
+        "task-tracking",
+        "notepad"
+      ]
+    }
+  ]
+}

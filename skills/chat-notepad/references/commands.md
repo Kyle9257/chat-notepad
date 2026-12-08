@@ -1,6 +1,6 @@
 # 命令表与数据格式
 
-`scripts/np.ps1` 是唯一入口。下文 `$np` 指它的绝对路径（定位方法见主 `SKILL.md`「快速开始」）。
+Skill 目录下的 `scripts/np.ps1` 是唯一入口。下文 `$np` 指它的绝对路径（定位方法见主 `SKILL.md`「快速开始」）。
 
 ## 完整命令表
 
@@ -19,7 +19,7 @@
 | `qcmd-add "标签\|指令"` | 新增收藏；没有 `\|` 时整段当指令、首行截作标签 |
 | `qcmd-use <序号\|id>` | 次数 +1、置顶，并输出指令原文给 AI 执行 |
 | `qcmd <序号\|id>` | `qcmd-use` 的简写 |
-| `qcmd-paste <序号\|id>` | 次数 +1，并把指令粘贴进 WorkBuddy 对话输入框 |
+| `qcmd-paste <序号\|id>` | 次数 +1，并把指令粘贴进 Codex 对话输入框 |
 | `qcmd-rm <序号\|id>` | 删除一条收藏 |
 | `tab quick\|plan` | 让窗口切到快捷命令页 / 规划待办页（写哨兵，600ms 内生效） |
 | `do <序号\|id>` | 标记进行中（自动把其它 doing 降回 todo） |
@@ -62,7 +62,7 @@ GOAL: 排查登录接口超时
 PROGRESS: 1/5  TOP: 1/3  SUB: 0/2
 SESSION: d9245d6c-af37-4b4a-8f8f-4aa3d54f5934
 TITLE: 修复登录超时
-DATA: D:\proj\.workbuddy\notepad\sessions\b1c9e0a4.json
+DATA: D:\proj\.codex\chat-notepad\sessions\b1c9e0a4.json
 WINDOW: running pid=12345
 ```
 
@@ -70,7 +70,7 @@ WINDOW: running pid=12345
 
 ## 归属：窗口属于哪个对话
 
-`np.ps1` 从环境变量 `CODEBUDDY_SESSION_ID`（其次 `CLAUDE_SESSION_ID`）读会话 ID，取 SHA256 前 8 位十六进制作短码：
+`np.ps1` 优先从环境变量 `CODEX_THREAD_ID` / `CODEX_SESSION_ID` 读取会话 ID，同时兼容旧宿主变量，取 SHA256 前 8 位十六进制作短码：
 
 ```
 session = d9245d6c-af37-4b4a-8f8f-4aa3d54f5934
@@ -83,10 +83,10 @@ tag     = #3f7a             ← 标题栏右侧那枚彩色短码
 数据文件路径：
 
 ```
-<工作区>\.workbuddy\notepad\sessions\<short>.json
+<工作区>\.codex\chat-notepad\sessions\<short>.json
 ```
 
-没有会话 ID（普通终端手动跑）时退回旧路径 `<工作区>\.workbuddy\notepad\notepad.json`，行为与 1.3.x 一致。
+没有会话 ID（普通终端手动跑）时使用 `<工作区>\.codex\chat-notepad\notepad.json`。首次打开会迁移同短码的旧 `.workbuddy` 会话文件；没有会话文件时仅在新 sessions 目录为空的情况下迁移旧单文件。
 
 ## 数据文件
 
@@ -116,7 +116,7 @@ tag     = #3f7a             ← 标题栏右侧那枚彩色短码
 
 `.pos` 旧版只有 `x,y` 两段，新版读到两段会兼容（尺寸、折叠、缩放用默认值），写回时自动升成六段。`collapsed` 取值 `1` 表示折叠，`zoom` 是字号缩放系数（0.8–1.8）。
 
-窗口登记是**全局**的，一个窗口一份，放在 `%USERPROFILE%\.workbuddy\notepad\windows\`：
+窗口登记是**全局**的，一个窗口一份，放在 `%USERPROFILE%\.codex\chat-notepad\windows\`：
 
 ```json
 { "session": "d9245d6c-...", "short": "3f7a1c02", "data": "D:\\proj\\...\\3f7a1c02.json",
@@ -143,7 +143,7 @@ tag     = #3f7a             ← 标题栏右侧那枚彩色短码
 | `Esc` | 折叠 / 展开 |
 | 点顶部「规划 / 待办」或「快捷命令」 | Tab 切换；两页共用列表与自绘滚动条 |
 | 快捷命令页：输入 `标签\|指令` 后 Enter | 收藏；Shift+Enter 在指令里换行 |
-| 快捷命令页：点 ▶ | 记录使用并粘贴到 WorkBuddy 对话输入框（不发送） |
+| 快捷命令页：点 ▶ | 记录使用并粘贴到 Codex 对话输入框（不发送） |
 | 快捷命令页：双击文字 / 右键 | 编辑指令、改标签、删除 |
 
 **单击文字不切换状态**，只有左侧圆点切。这样双击才能安全地进入编辑，否则双击会先触发两次单击把状态连翻两格。
@@ -162,7 +162,7 @@ tag     = #3f7a             ← 标题栏右侧那枚彩色短码
 与对话数据分开，用户级全局一份，所有对话共享：
 
 ```
-%USERPROFILE%\.workbuddy\notepad\quickcommands.json
+%USERPROFILE%\.codex\chat-notepad\quickcommands.json
 ```
 
 ```json

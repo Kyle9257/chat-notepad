@@ -1,6 +1,6 @@
 name: Release
 
-# 打 tag（如 v1.0.0）时自动打包技能 zip 并附到 GitHub Release
+# 打 tag（如 v1.0.0）时自动打包 Codex Plugin zip 并附到 GitHub Release
 on:
   push:
     tags:
@@ -17,33 +17,96 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Verify skill files
+      - name: Verify plugin files
         run: |
-          test -f SKILL.md || { echo "缺少 SKILL.md"; exit 1; }
-          test -f scripts/np.ps1 || { echo "缺少 scripts/np.ps1"; exit 1; }
-          test -f scripts/notepad-gui.ps1 || { echo "缺少 scripts/notepad-gui.ps1"; exit 1; }
-          test -f references/commands.md || { echo "缺少 references/commands.md"; exit 1; }
-          test -f references/troubleshooting.md || { echo "缺少 references/troubleshooting.md"; exit 1; }
-          # Windows PowerShell 5.1 需要 UTF-8 BOM，否则中文注释变乱码
-          for f in scripts/np.ps1 scripts/notepad-gui.ps1; do
+          test -f plugin.json || { echo "缺少 plugin.json"; exit 1; }
+          test -f .codex-plugin/plugin.json || { echo "缺少 .codex-plugin/plugin.json"; exit 1; }
+          test -f .agents/plugins/marketplace.json || { echo "缺少 Marketplace 清单"; exit 1; }
+          jq empty plugin.json
+          jq empty .codex-plugin/plugin.json
+          jq empty .agents/plugins/marketplace.json
+          test -f skills/chat-notepad/SKILL.md || { echo "缺少 skills/chat-notepad/SKILL.md"; exit 1; }
+          test -f skills/chat-notepad/scripts/np.ps1 || { echo "缺少 np.ps1"; exit 1; }
+          test -f skills/chat-notepad/scripts/notepad-gui.ps1 || { echo "缺少 notepad-gui.ps1"; exit 1; }
+          test -f skills/chat-notepad/references/commands.md || { echo "缺少 commands.md"; exit 1; }
+          test -f skills/chat-notepad/references/troubleshooting.md || { echo "缺少 troubleshooting.md"; exit 1; }
+          test -f skills/chat-notepad/agents/openai.yaml || { echo "缺少 OpenAI Skill 元数据"; exit 1; }
+          # Windows PowerShell 5.1 需要 UTF-8 BOM，否则中文注释变乱码。
+          while IFS= read -r f; do
             head -c 3 "$f" | od -An -tx1 | tr -d ' \n' | grep -q '^efbbbf' \
               || { echo "$f 缺少 UTF-8 BOM"; exit 1; }
-          done
+          done < <(find skills/chat-notepad/scripts -type f -name '*.ps1' | sort)
+
+          python - <<'PY'
+          from pathlib import Path
+          path = Path('skills/chat-notepad/SKILL.md')
+          lines = path.read_text(encoding='utf-8-sig').splitlines()
+          if not lines or lines[0] != '---':
+              raise SystemExit('SKILL.md 缺少 frontmatter')
+          try:
+              end = lines.index('---', 1)
+          except ValueError:
+              raise SystemExit('SKILL.md frontmatter 未闭合')
+          allowed = {'name', 'description', 'license', 'allowed-tools', 'metadata'}
+          keys = {line.split(':', 1)[0] for line in lines[1:end] if line and not line[0].isspace() and ':' in line}
+          extra = sorted(keys - allowed)
+          if extra:
+              raise SystemExit('SKILL.md 含不支持的顶层字段: ' + ', '.join(extra))
+          PY
+
+          curl -fsSL https://agent-plugins.org/schemas/1.0.0/plugin.schema.json -o /tmp/plugin-schema.json
+          python -m pip install --disable-pip-version-check --quiet 'jsonschema>=4.18,<5'
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from jsonschema import Draft202012Validator
+
+          schema = json.loads(Path('/tmp/plugin-schema.json').read_text(encoding='utf-8'))
+          plugin = json.loads(Path('plugin.json').read_text(encoding='utf-8'))
+          Draft202012Validator.check_schema(schema)
+          errors = sorted(Draft202012Validator(schema).iter_errors(plugin), key=lambda error: list(error.path))
+          if errors:
+              for error in errors:
+                  location = '.'.join(map(str, error.path)) or '<root>'
+                  print(f'{location}: {error.message}')
+              raise SystemExit('plugin.json 未通过官方 Schema')
+          PY
+
+          if [[ "${GITHUB_REF_TYPE:-}" == "tag" ]]; then
+            manifest_version="$(jq -r .version plugin.json)"
+            test "$GITHUB_REF_NAME" = "v$manifest_version" \
+              || { echo "tag $GITHUB_REF_NAME 与 plugin.json v$manifest_version 不一致"; exit 1; }
+          fi
           echo "文件校验通过"
 
-      - name: Package skill
+      - name: Parse PowerShell scripts
+        shell: pwsh
+        run: |
+          $failed = $false
+          Get-ChildItem skills/chat-notepad/scripts -Filter *.ps1 -File | ForEach-Object {
+            $tokens = $null
+            $errors = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$tokens, [ref]$errors)
+            if ($errors.Count -gt 0) {
+              $failed = $true
+              Write-Error ("{0}: {1}" -f $_.FullName, (($errors | ForEach-Object Message) -join '; '))
+            }
+          }
+          if ($failed) { exit 1 }
+
+      - name: Package plugin
         run: |
           mkdir -p build/chat-notepad
-          cp SKILL.md README.md LICENSE CHANGELOG.md build/chat-notepad/
-          cp -r scripts references assets build/chat-notepad/
+          cp plugin.json README.md LICENSE CHANGELOG.md build/chat-notepad/
+          cp -r .agents .codex-plugin skills assets docs build/chat-notepad/
           cd build
-          zip -r ../chat-notepad.zip chat-notepad -x '*.DS_Store'
+          zip -r ../chat-notepad-plugin.zip chat-notepad -x '*.DS_Store'
           cd ..
-          ls -lh chat-notepad.zip
-          unzip -l chat-notepad.zip
+          ls -lh chat-notepad-plugin.zip
+          unzip -l chat-notepad-plugin.zip
 
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
-          files: chat-notepad.zip
+          files: chat-notepad-plugin.zip
           generate_release_notes: true

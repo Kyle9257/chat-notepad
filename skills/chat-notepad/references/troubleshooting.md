@@ -97,14 +97,14 @@ $om.Invoke($script:Ui.list, [object[]]@($mea))
 
 注意要加 `.PSObject.BaseObject`，否则 PowerShell 传进去的是 `PSObject`，反射调用会报类型转换失败。
 
-**28. 归属不能按"工作区"分，必须按"对话"分。** 同一个工作区可以同时开几个对话，按工作区落数据必然串号（v1.3.x 就是这个毛病）。会话 ID 从环境变量 `CODEBUDDY_SESSION_ID` 取（其次 `CLAUDE_SESSION_ID`），取 SHA256 前 8 位做短码当文件名。
+**28. 归属不能按"工作区"分，必须按"对话"分。** 同一个工作区可以同时开几个对话，按工作区落数据必然串号（v1.3.x 就是这个毛病）。v2 优先从 `CODEX_THREAD_ID`、`CODEX_SESSION_ID` 取会话 ID，再兼容 `CODEBUDDY_SESSION_ID`、`CLAUDE_SESSION_ID`、`WB_SESSION_ID`，取 SHA256 前 8 位做短码当文件名。
 但有个坑：**WMI 的 `Win32_Process.Create` 创建的子进程不继承这个环境变量**（实测拿到空值），而窗口正是这样启动的。所以 `np.ps1` 必须把 `-Session` / `-Short` 显式写进启动命令行，靠继承会得到空 session 然后静默退回旧路径。
 
 **29. 标题要在内容哈希之外单独同步。** `Get-DataHash` 刻意只算 goal/steps/notes，这样改标题不会引起整表重渲染。但副作用是 `Sync-FromDisk` 在哈希相等时提前 `return`，`$script:App.doc` 不刷新，标题就永远停在旧值。v1.4.0 的修法是在那个 `return` 之前补一行 `$script:App.doc.title = [string]$d.title`。
 
-**30. 两个窗口的数据串了怎么查。** 顺序：① `& $np windows` 看每行的短码与数据路径是否各自独立，同一行短码重复就是登记写错；② `%TEMP%\wbnotepad-err.log` 里搜 `SESSION_MISMATCH`，那是窗口启动时发现数据文件的 `session` 与入参不一致，已主动退出（说明有人手工 `-Data` 指错了文件）；③ 确认 `np.ps1` 是在带 `CODEBUDDY_SESSION_ID` 的环境里跑的 —— 在普通终端里跑会退回单文件模式。
+**30. 两个窗口的数据串了怎么查。** 顺序：① `& $np windows` 看每行的短码与数据路径是否各自独立，同一行短码重复就是登记写错；② `%TEMP%\wbnotepad-err.log` 里搜 `SESSION_MISMATCH`，那是窗口启动时发现数据文件的 `session` 与入参不一致，已主动退出（说明有人手工 `-Data` 指错了文件）；③ 确认 `np.ps1` 是在带 `CODEX_THREAD_ID` 或 `CODEX_SESSION_ID` 的环境里跑的 —— 在普通终端里跑会退回单文件模式。
 
-**31. 多窗口测试要把 `USERPROFILE` 指到临时目录。** 窗口登记是全局的（`%USERPROFILE%\.workbuddy\notepad\windows`），直接在真实环境里连开 5 个去测上限淘汰，会把你桌面正在用的记事本一起淘汰掉。测试脚本里先 `$env:USERPROFILE = "$env:TEMP\np-test\home"` 再调用 `np.ps1`，登记目录跟着隔离。注意 GUI 由 WMI 启动、不继承该变量，它退出时删的是真实目录下的同名登记（不存在，无害）。
+**31. 多窗口测试要把 `USERPROFILE` 指到临时目录。** 窗口登记是全局的（`%USERPROFILE%\.codex\chat-notepad\windows`），直接在真实环境里连开 5 个去测上限淘汰，会把你桌面正在用的记事本一起淘汰掉。测试脚本里先 `$env:USERPROFILE = "$env:TEMP\np-test\home"` 再调用 `np.ps1`，登记目录跟着隔离。注意 GUI 由 WMI 启动、不继承该变量，它退出时删的是真实目录下的同名登记（不存在，无害）。
 
 **32. 点别处退出编辑不能只靠 `Leave`。** WinForms 的 `Label` 不可获得焦点，点它就是焦点原地不动，`txtEdit` 收不到 `Leave`，编辑框会一直挂着（1.4.1 修的正是这个）。凡是「点击即收起」的交互，要在被点的那一侧主动调 `Stop-Edit`（row / dot / × / 列表空白 / 按钮 / `Form.Deactivate`），别指望失焦事件。
 
@@ -114,7 +114,7 @@ $om.Invoke($script:Ui.list, [object[]]@($mea))
 
 **35. AI 侧切页走哨兵文件，不要模拟鼠标。** `np.ps1 tab quick|plan` 写 `<data>.tab`，窗口轮询读到后 `Set-ActiveTab` 并删文件。AI 工具进程里 `Add-Type` 被沙箱拦，UIA 也拿不到 WinForms `Label` 的 `InvokePattern`，模拟点击这条路不通。
 
-**36. 自动粘贴只让 UIA 负责聚焦，输入必须走 Ctrl+V。** WorkBuddy 是 Electron，`ValuePattern.SetValue` 只改 DOM 值、React 状态收不到，按回车发不出内容。进程名是 `WorkBuddy-app`（有多个实例，取 `MainWindowHandle` 非空的那个），先 `ShowWindow(SW_RESTORE)` + `SetForegroundWindow`，再用 UIA 找 `ControlType.Edit` 聚焦，最后 `SendKeys.SendWait('^v')`。找不到 Edit 控件时保留原有焦点直接 Ctrl+V；任何失败都把文本留在剪贴板，界面提示手动粘贴。
+**36. 自动粘贴只让 UIA 负责聚焦，输入必须走 Ctrl+V。** Codex / ChatGPT 桌面端使用非标准编辑控件，`ValuePattern.SetValue` 可能只改 UI 值而没有触发应用状态。当前按 `ChatGPT`、`Codex`、`OpenAI.Codex`、`WorkBuddy-app` 的顺序查找主窗口，先 `ShowWindow(SW_RESTORE)` + `SetForegroundWindow`，再用 UIA 找 `ControlType.Edit` 聚焦，最后 `SendKeys.SendWait('^v')`。找不到 Edit 控件时保留原有焦点直接 Ctrl+V；任何失败都把文本留在剪贴板，界面提示手动粘贴。
 
 **37. `$pid` 是 PowerShell 只读自动变量，不能拿来存父项 id。** 在 `Add-SubSteps` 里写 `$pid = $parent.id` 会直接抛「无法覆盖变量 PID」。用 `$parentId` 这类名字。同类保留名还有 `$input` / `$args` / `$host` / `$error`。
 

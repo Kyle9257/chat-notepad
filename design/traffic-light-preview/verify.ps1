@@ -148,9 +148,11 @@ function Verify-Window {
     Sync-FromDisk
     Sync-Title
     Assert-Ui ($lblTitle.Text -eq 'Updated title') 'Title update failed'
-    $sessionScript = Join-Path $repo 'scripts/np.ps1'
-    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $sessionScript goal 'Session A' -Data (Join-Path $Output 'session-a.json') -Session 'test-a' | Out-Null
-    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $sessionScript goal 'Session B' -Data (Join-Path $Output 'session-b.json') -Session 'test-b' | Out-Null
+    $sessionScript = Join-Path $repo 'skills/chat-notepad/scripts/np.ps1'
+    # 直接在当前 PowerShell 宿主中调用 CLI。嵌套 powershell.exe 会依赖有效的
+    # 控制台句柄，在 Codex 桌面运行时中可能以 Win32 ERROR_INVALID_HANDLE 失败。
+    & $sessionScript goal 'Session A' -Data (Join-Path $Output 'session-a.json') -Session 'test-a' | Out-Null
+    & $sessionScript goal 'Session B' -Data (Join-Path $Output 'session-b.json') -Session 'test-b' | Out-Null
     $sessionA = [IO.File]::ReadAllText((Join-Path $Output 'session-a.json')) | ConvertFrom-Json
     $sessionB = [IO.File]::ReadAllText((Join-Path $Output 'session-b.json')) | ConvertFrom-Json
     Assert-Ui ($sessionA.goal -eq 'Session A' -and $sessionB.goal -eq 'Session B') 'Session files mixed'
@@ -160,9 +162,9 @@ function Verify-Window {
 }
 
 try {
-    $mainPath = Join-Path $repo 'scripts/main.ps1'
+    $mainPath = Join-Path $repo 'skills/chat-notepad/scripts/main.ps1'
     $source = [IO.File]::ReadAllText($mainPath)
-    $scriptRootLiteral = "'" + (Join-Path $repo 'scripts').Replace("'","''") + "'"
+    $scriptRootLiteral = "'" + (Join-Path $repo 'skills/chat-notepad/scripts').Replace("'","''") + "'"
     $source = $source.Replace('$PSScriptRoot', $scriptRootLiteral)
     $source = $source.Replace('[System.Windows.Forms.Application]::Run($form)', 'Verify-Window')
     . ([scriptblock]::Create($source))
