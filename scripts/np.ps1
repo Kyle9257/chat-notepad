@@ -62,6 +62,8 @@ $MaxWindows = 4
 $enc0 = New-Object System.Text.UTF8Encoding($false)
 
 # 公共模块：存储与进程协作。dot-source 后共享同一脚本作用域。
+# state-app.ps1 必须最先加载：storage / quickstore 写入后会登记内容哈希到 $script:App。
+. (Join-Path $PSScriptRoot 'state-app.ps1')
 . (Join-Path $PSScriptRoot 'storage.ps1')
 . (Join-Path $PSScriptRoot 'quickstore.ps1')
 . (Join-Path $PSScriptRoot 'ipc.ps1')

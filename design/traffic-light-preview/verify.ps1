@@ -44,18 +44,34 @@ function Verify-Window {
     $form.Show()
     $timer.Stop(); $animTimer.Stop()
     foreach ($testLevel in 1..4) {
-        $script:doc.steps[0].level = $testLevel
+        $script:App.doc.steps[0].level = $testLevel
         RenderAll
-        Assert-Ui ($script:skinLv -eq $testLevel) "Skin did not change to $testLevel"
+        Assert-Ui ($script:Ui.skinLv -eq $testLevel) "Skin did not change to $testLevel"
         Assert-Ui ($form.BackColor -eq (Cl $WindowSkins[$testLevel].Bg)) 'Form skin mismatch'
         Assert-Ui ($btnCopy.ForeColor -eq (Cl $WindowSkins[$testLevel].Accent)) 'Button skin mismatch'
-        Assert-Ui ($rowCtl['done'].dot.ForeColor -eq (Cl $Pal.Done)) 'Completed mark changed'
+        Assert-Ui ($script:Ui.rowCtl['done'].dot.ForeColor -eq (Cl $Pal.Done)) 'Completed mark changed'
         Save-Snapshot "level-$testLevel"
     }
-    $script:doc.steps[0].status = 'todo'
+    $script:App.doc.steps[0].status = 'todo'
     RenderStats
-    Assert-Ui ($script:skinLv -eq 1) 'Idle state must be green'
-    $script:doc.title = '很长的当前记事本主题，用于检查窗口缩小时的省略和控件间距'
+    Assert-Ui ($script:Ui.skinLv -eq 1) 'Idle state must be green'
+    # 行配色规则（v1.13.0）：每行按写入规划时定下的等级固定取色，与当前 doing 落在哪一行无关。
+    foreach ($step in $script:App.doc.steps) { $step.status = 'todo' }
+    RenderAll
+    Assert-Ui ($script:Ui.rowCtl['risk'].text.ForeColor -eq (Cl (Get-LvColor 2 'bright'))) 'L2 todo row must use its own level color'
+    Assert-Ui ($script:Ui.rowCtl['risk'].dot.ForeColor -eq (Cl (Get-LvColor 2 'bright'))) 'L2 todo mark must use its own level color'
+    Assert-Ui ($script:Ui.rowCtl['risk'].bar.Visible) 'L2 todo row must keep level bar'
+    Assert-Ui ($script:Ui.rowCtl['risk'].bar.BackColor -eq (Cl (Get-LvColor 2 'dim'))) 'L2 todo bar must use dim level color'
+    Assert-Ui ($script:Ui.rowCtl['next'].text.ForeColor -eq (Cl $Pal.Muted)) 'L1 todo row must stay muted'
+    Assert-Ui (-not $script:Ui.rowCtl['next'].bar.Visible) 'L1 todo row must hide level bar'
+    $riskColor = $script:Ui.rowCtl['risk'].text.ForeColor
+    $script:App.doc.steps[2].status = 'doing'
+    RenderAll
+    Assert-Ui ($script:Ui.rowCtl['risk'].text.ForeColor -eq $riskColor) 'L2 row color must not follow the doing row'
+    Assert-Ui ($script:Ui.rowCtl['next'].text.ForeColor -eq (Cl $Pal.Doing)) 'L1 doing row must use doing color'
+    $script:App.doc.steps[2].status = 'todo'
+    RenderAll
+    $script:App.doc.title = '很长的当前记事本主题，用于检查窗口缩小时的省略和控件间距'
     Sync-Title
     foreach ($zoomValue in @(0.8, 1.2, 1.8)) {
         Set-Zoom $zoomValue
@@ -63,7 +79,19 @@ function Verify-Window {
         Apply-Layout
         RenderAll
         Assert-Ui ($lblVersion.Right -le $btnMin.Left) 'Version overlaps minimize'
+        Assert-Ui ($picIcon.Left -ge 0 -and $picIcon.Right -le $lblVersion.Left) 'Icon overlaps version'
+        Assert-Ui ($picIcon.Bottom -le $signalPanel.Top) 'Icon overlaps traffic lights'
+        Assert-Ui ($picIcon.Height -ge (S 30)) 'Icon too small'
+        Assert-Ui ($btnMin.Bottom -le $bar.Height) 'Buttons outside bar'
         Assert-Ui ($lblTitle.Right -lt $form.Width) 'Title outside window'
+        Assert-Ui ($lblTag.Top -eq $lblTitle.Top) 'Tag not on title row'
+        Assert-Ui ($lblTitle.Right -le $lblTag.Left) 'Title overlaps tag'
+        Assert-Ui ($lblTag.Right -le $form.Width) 'Tag outside window'
+        if ($lblBadge.Visible) {
+            Assert-Ui ($lblBadge.Top -eq $lblTitle.Top) 'Badge not on title row'
+            Assert-Ui ($lblBadge.Right -le $lblTag.Left) 'Badge overlaps tag'
+            Assert-Ui ($lblTitle.Right -le $lblBadge.Left) 'Title overlaps badge'
+        }
         Assert-Ui ($txtNote.Bottom -lt $pbarBg.Top) 'Notes overlap progress'
         Assert-Ui ($btnReset.Right -lt $form.Width) 'Footer outside window'
         Save-Snapshot "minimum-$zoomValue"
@@ -89,29 +117,29 @@ function Verify-Window {
     $txtEdit.Text = 'Show updated progress'
     Finish-QEdit $true
     Assert-Ui ((Get-QcmdById $quickItem.id).text -eq 'Show updated progress') 'Quick command edit failed'
-    $script:doc.steps[0].status = 'doing'
-    $script:doc.steps[0].level = 2
+    $script:App.doc.steps[0].status = 'doing'
+    $script:App.doc.steps[0].level = 2
     RenderStats
-    Assert-Ui ($script:skinLv -eq 2) 'Quick tab skin stale'
+    Assert-Ui ($script:Ui.skinLv -eq 2) 'Quick tab skin stale'
     Set-ActiveTab 'plan'
-    Save-NotepadData $script:doc
+    Save-NotepadData $script:App.doc
     $renderBefore = $script:renderAllCount
     Set-StatusById 'next' 'doing'
     Assert-Ui ($script:renderAllCount -eq $renderBefore) 'Status change rebuilt list'
-    Assert-Ui (@($script:doc.steps | Where-Object status -eq 'doing').Count -eq 1) 'Multiple doing items'
+    Assert-Ui (@($script:App.doc.steps | Where-Object status -eq 'doing').Count -eq 1) 'Multiple doing items'
     Add-Step 'Added item'
-    $addedId = $script:doc.steps[-1].id
+    $addedId = $script:App.doc.steps[-1].id
     Start-Edit $addedId
     $txtEdit.Text = 'Edited item'
     Finish-Edit $true
     Assert-Ui ((Get-StepById $addedId).text -eq 'Edited item') 'Inline edit failed'
     Move-Step $addedId 0
-    Assert-Ui ($script:doc.steps[0].id -eq $addedId) 'Reorder failed'
-    $script:doc.steps = @($script:doc.steps[0]) + @([pscustomobject]@{id='child';text='Child item';status='todo';level=1;parent=$addedId}) + @($script:doc.steps | Select-Object -Skip 1)
-    Save-NotepadData $script:doc
+    Assert-Ui ($script:App.doc.steps[0].id -eq $addedId) 'Reorder failed'
+    $script:App.doc.steps = @($script:App.doc.steps[0]) + @([pscustomobject]@{id='child';text='Child item';status='todo';level=1;parent=$addedId}) + @($script:App.doc.steps | Select-Object -Skip 1)
+    Save-NotepadData $script:App.doc
     RenderAll
     Move-Step 'child' 3
-    Assert-Ui ($script:doc.steps[1].id -eq 'child') 'Child crossed ownership boundary'
+    Assert-Ui ($script:App.doc.steps[1].id -eq 'child') 'Child crossed ownership boundary'
     Remove-Step $addedId
     Assert-Ui (-not (Get-StepById 'child')) 'Child not removed with parent'
     $external = Get-NotepadData
@@ -138,7 +166,7 @@ try {
     $source = $source.Replace('$PSScriptRoot', $scriptRootLiteral)
     $source = $source.Replace('[System.Windows.Forms.Application]::Run($form)', 'Verify-Window')
     . ([scriptblock]::Create($source))
-    [IO.File]::WriteAllText($reportPath, 'PASS: L1-L4 themes, idle, layouts at 0.8/1.2/1.8, fold, maximize/restore, minimize, tabs, UI state, incremental status, add/edit/reorder/delete, child ownership and cascading delete, title sync, quick command add/edit, session file isolation.')
+    [IO.File]::WriteAllText($reportPath, 'PASS: L1-L4 themes, per-row fixed level colors (todo rows keep their own level color, independent of the doing row), idle, layouts at 0.8/1.2/1.8, fold, maximize/restore, minimize, tabs, UI state, incremental status, add/edit/reorder/delete, child ownership and cascading delete, title sync, quick command add/edit, session file isolation.')
 } catch {
     [IO.File]::WriteAllText($reportPath, ($_ | Out-String) + "`n" + $_.ScriptStackTrace)
     exit 1

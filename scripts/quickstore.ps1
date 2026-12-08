@@ -69,7 +69,7 @@ function Save-QcmdData($d) {
     $dir = Split-Path -Parent $p
     if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
     Write-FileAtomic $p (ConvertTo-Json -InputObject $obj -Depth 6)
-    $script:qcmdHash = Get-QcmdHash $d
+    $script:App.qcmdHash = Get-QcmdHash $d
 }
 
 # 稳定排序：uses 降序，同次数保持原有顺序（收藏时的先后顺序不会被打乱）

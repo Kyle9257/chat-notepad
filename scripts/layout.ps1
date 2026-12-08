@@ -51,16 +51,35 @@ function Set-BarLayout {
     $minX = $maxX - $btnW - (S 7)
     $signalPanel.SetBounds(0, $script:HMin, (S 164), (S 70))
     $bar.SetBounds(0, 0, $W, $(if ($script:collapsed) { $script:HMin } else { $signalPanel.Bottom }))
-    $picIcon.SetBounds((S 12), (S 3), (S 45), (S 24))
-    $lblVersion.SetBounds((S 63), 0, ([Math]::Max(0, $minX-(S 71))), $script:HMin)
-    $btnMin.SetBounds($minX, (S 4), $btnW, $btnW)
-    $btnMax.SetBounds($maxX, (S 4), $btnW, $btnW)
-    $btnClose.SetBounds($closeX, (S 4), $btnW, $btnW)
+    # 图标按自身宽高比撑满首行（上下各留 S3），宽度跟着算，换图不用改数字
+    $iconH = $script:HMin - (S 6)
+    $iconAspect = 1.862
+    if ($null -ne $script:iconImg) { $iconAspect = $script:iconImg.Width / $script:iconImg.Height }
+    $iconW = [int][Math]::Round($iconH * $iconAspect)
+    $iconX = S 10
+    $picIcon.SetBounds($iconX, (S 3), $iconW, $iconH)
+    $lblVersion.SetBounds(($iconX + $iconW + (S 8)), 0, ([Math]::Max(0, $minX - ($iconX + $iconW + (S 16)))), $script:HMin)
+    $btnY = [int](($script:HMin - $btnW) / 2)
+    $btnMin.SetBounds($minX, $btnY, $btnW, $btnW)
+    $btnMax.SetBounds($maxX, $btnY, $btnW, $btnW)
+    $btnClose.SetBounds($closeX, $btnY, $btnW, $btnW)
+    # 标题行：进度徽标与归属短码靠右贴在同一行，标题宽度让位给它们
+    # 窗口窄到标题不足 96 时先隐掉进度徽标，短码是区分多窗口的关键，一直留着
     $titleX = S 174
-    $lblTitle.SetBounds($titleX, ($signalPanel.Top+(S 19)), ([Math]::Max((S 80), $W-$titleX-(S 20))), (S 24))
-    $lblBadge.SetBounds($titleX, ($signalPanel.Top+(S 45)), (S 44), (S 18))
-    $lblTag.SetBounds(($titleX+(S 46)), $lblBadge.Top, (S 44), (S 18))
-    foreach ($ctl in @($signalPanel, $lblTitle, $lblBadge, $lblTag)) { $ctl.Visible = -not $script:collapsed }
+    $rowTop = $signalPanel.Top + (S 19)
+    $rowH = S 24
+    $rightEdge = $W - $grid - (S 12)
+    $tagW = S 44
+    $tagX = $rightEdge - $tagW
+    $badgeX = $tagX - (S 6) - (S 44)
+    $showBadge = ($badgeX - $titleX) -ge (S 96)
+    if (-not $showBadge) { $badgeX = $tagX }
+    $lblTitle.SetBounds($titleX, $rowTop, ([Math]::Max(0, $badgeX - $titleX - (S 8))), $rowH)
+    $lblBadge.SetBounds($badgeX, $rowTop, (S 44), $rowH)
+    $lblTag.SetBounds($tagX, $rowTop, $tagW, $rowH)
+    $showChrome = -not $script:collapsed
+    foreach ($ctl in @($signalPanel, $lblTitle, $lblTag)) { $ctl.Visible = $showChrome }
+    $lblBadge.Visible = $showChrome -and $showBadge
     $railPanel.Visible = -not $script:collapsed
     $railPanel.BringToFront()
     $railPanel.Invalidate()
@@ -101,10 +120,11 @@ function Apply-Layout {
 
     # 底部自下而上
     $footH = S 28
-    $footY = $H - $grid - (S 4) - $footH
+    $baseBottom = $H - $grid
+    $footerBottom = $baseBottom - (S 18)
+    $footY = $footerBottom - $footH
     $pbarY = $footY - (S 10)
     $noteBottom = $pbarY - (S 10)
-    $controlsTop = $footY
 
     $addH = S 28
     $noteLblH = S 18
@@ -118,8 +138,7 @@ function Apply-Layout {
         $lblQHint.SetBounds(($pad + (S 196)), $bodyTop, ($inner - (S 196)), (S 18))
         $listTop = $bodyTop + (S 18) + (S 2)
         $qAddH = S 46
-        $qAddY = $H - $grid - (S 8) - $qAddH
-        $controlsTop = $qAddY
+        $qAddY = $footerBottom - $qAddH
         $listH = $qAddY - (S 6) - $listTop
         if ($listH -lt (S 100)) { $listH = S 100 }
         $txtQNew.SetBounds($pad, $qAddY, ($inner - (S 42)), $qAddH)
@@ -166,14 +185,14 @@ function Apply-Layout {
         if ($lblHint.Visible) { $lblHint.SetBounds($bx, ($footY + (S 3)), $hintW, (S 18)) }
     }
 
-    $railPanel.SetBounds(0, $barH, (S 30), ($controlsTop - (S 8) - $barH))
+    $railPanel.SetBounds(0, $barH, (S 30), ($baseBottom - $barH))
     $script:listW = $W - $grid - $pad
-    $list.SetBounds($pad, $listTop, $script:listW, $listH)
+    $script:Ui.list.SetBounds($pad, $listTop, $script:listW, $listH)
     # 内容区扣掉自绘滚动条宽度；滚动条压在右侧上层。
     # content 高度必须覆盖全部行，不能只等于视口高度：行超出 content 边界时，
     # 滚到底最后一行会被父面板裁掉一截。高度取「视口」与「已有内容」的较大值。
     $contentH = [Math]::Max($listH, [int]$script:scrollContentH)
-    $content.SetBounds(0, 0, ($script:listW - $script:ScrollW), $contentH)
+    $script:Ui.content.SetBounds(0, 0, ($script:listW - $script:ScrollW), $contentH)
     $scroll.SetBounds(($script:listW - $script:ScrollW), 0, $script:ScrollW, $listH)
     Update-Scrollbar
 
@@ -188,9 +207,9 @@ function Apply-Layout {
 function Sync-Progress {
     if ($script:collapsed) { return }
     $pct = 0.0
-    $total = @($script:doc.steps).Count
+    $total = @($script:App.doc.steps).Count
     if ($total -gt 0) {
-        $doneN = @($script:doc.steps | Where-Object { $_.status -eq 'done' }).Count
+        $doneN = @($script:App.doc.steps | Where-Object { $_.status -eq 'done' }).Count
         $pct = [double]$doneN / [double]$total
     }
     $script:pbarTarget = [int]($script:pbarW * $pct)
@@ -207,7 +226,7 @@ function Sync-Progress {
 function Set-BodyVisible([bool]$v) {
     $plan = ($script:activeTab -eq 'plan')
     $script:tabStrip.Visible = $v
-    $list.Visible = $v
+    $script:Ui.list.Visible = $v
     foreach ($ctl in @($lblGoal, $sep1, $lblSec1, $txtNew, $btnAdd, $lblSec2, $txtNote,
                        $pbarBg, $pbarFg, $btnCopy, $btnClear, $btnReset)) {
         $ctl.Visible = ($v -and $plan)
@@ -261,7 +280,7 @@ function Set-Zoom([double]$target) {
     $script:H = [int]([Math]::Round($script:H * $ratio))
     $script:W = [Math]::Max($script:W, (S 360))
     $script:H = [Math]::Max($script:H, (S 460))
-    $script:HMin = S 30
+    $script:HMin = S 42
     $script:Grip = S 8
     if (-not $script:collapsed) {
         $form.MinimumSize = New-Object System.Drawing.Size((S 360), (S 460))

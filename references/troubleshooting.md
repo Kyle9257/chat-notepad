@@ -19,7 +19,7 @@
 
 ## 实现要点（改脚本前必读）
 
-**1. PowerShell 变量名不区分大小写。** 脚本里用 `$script:Data` 存**路径**、`$script:doc` 存**数据对象**。若把数据变量写回 `$script:data`，两者是同一个变量，数据对象会被路径覆盖，窗口读不到数据并显示 `0/1`。同理，脚本作用域的 `foreach ($s in ...)` 会污染其他单字母变量（曾把 DPI 缩放变量 `$script:S` 覆盖掉）。**避免用单字母做脚本级变量。**
+**1. PowerShell 变量名不区分大小写。** 脚本里用 `$script:Data` 存**路径**、`$script:App.doc` 存**数据对象**。v1.11.0 起数据与界面状态都收进 `state-app.ps1` 的两个哈希表，这条坑基本堵住——但如果往 `$script:` 里新塞裸变量，仍要小心 `$script:data` 与 `$script:Data` 指同一个变量被路径覆盖，窗口读不到数据会显示 `0/1`。同理，脚本作用域的 `foreach ($s in ...)` 会污染其他单字母变量（曾把 DPI 缩放变量 `$script:S` 覆盖掉）。**避免用单字母做脚本级变量。**
 
 **2. 进程必须脱离调用方进程树，并在创建阶段隐藏控制台。** AI 工具在命令结束时清理子进程，`Start-Process` / `wscript` 拉起的窗口会被一起杀掉。必须用 `([wmiclass]'Win32_Process').Create()` 创建，让父进程变成 WMI 服务；同时传入 `Win32_ProcessStartup.ShowWindow = 0`，否则 `powershell.exe` 可能在解析 `-WindowStyle Hidden` 前短暂显示控制台。当前 WMI 提供程序不接受 `CreateFlags = CREATE_NO_WINDOW`（返回 21），不要依赖该字段。
 
@@ -65,11 +65,23 @@
 - **内容哈希代替文件时间戳**：`Get-DataHash` 只序列化 `goal / steps / notes`（排除 `updated` 时间戳，否则每次保存哈希都变）。`Save-NotepadData` 写完立即登记哈希，轮询算出来相同就跳过。
 - **增量渲染**：`RenderAll()` 只在数量 / 顺序 / 文字变化时重建控件；`Sync-FromDisk` 先用 `Get-StepSignature`（id + text 序列）判断结构，纯状态切换则调 `RenderRow($changedIds)`，只改那几行的背景 / 圆点 / 文字样式。注意设 `doing` 会把原 `doing` 降回 `todo`，受影响的是**两行**，别只传目标 id。
 
-控件引用存在 `$script:rowCtl[$id] = @{row; dot; text; del}`。诊断快照的 `STATE` 行会输出 `all=N row=M` 两个计数，实测一次状态切换应该 `row+1` 或 `row+2`、`all` 不动 —— 这是判断增量是否生效最直接的证据。
+控件引用存在 `$script:Ui.rowCtl[$id] = @{row; dot; text; del}`。诊断快照的 `STATE` 行会输出 `all=N row=M` 两个计数，实测一次状态切换应该 `row+1` 或 `row+2`、`all` 不动 —— 这是判断增量是否生效最直接的证据。
 
 **23. 拆文件后用 dot-source 共享 `$script:` 作用域。** 实测验证过：`. .\b.ps1` 之后，a.ps1 与 b.ps1 的函数读写 `$script:X` 指向同一份值，裸 `$X` 在顶层也能读到。但有个坑：**被抽走的模块里不能留顶层执行语句**。v1.3.0 拆分时把 `layout.ps1` 里原有的顶层 `Update-FormRegion` 一起带过去了，而 layout 在窗体创建之前就被 dot-source，`$form` 尚不存在 → 启动即报「找不到属性 Region」。所有依赖控件的顶层调用都要留在 `main.ps1` 的启动段。另外 `param()` 只能出现在最外层包装脚本 `notepad-gui.ps1`，被 dot-source 的模块不能再声明参数。
 
-**24. 放大字号要连控件尺寸一起改。** 只把 `fBody` 从 9pt 改到 10.5pt，行高/标题栏/按钮高度不变会挤成一团。v1.3.0 的配套值：默认窗口 480×680、最小 360×460、`barH` 40、`pad` 14、行高基准 32、添加行 28、底部按钮 28。`theme.ps1` 管字号，`layout.ps1` 管位置，`tasklist.ps1` 管行内尺寸，三处要一起动。
+v1.11.0 起跨模块状态只走两个容器，都由 `state-app.ps1` 声明，**任何模块不得再自己声明 `$script:` 状态变量**：
+- `$script:App` —— 落盘数据：`doc` / `dataHash` / `qcmdDoc` / `qcmdHash`
+- `$script:Ui` —— 界面状态：`list` / `content` / `rowCtl` / `skinLv` / `skinFg` / `skinBg`
+
+`state-app.ps1` 必须排在 dot-source 列表第一位：`storage.ps1` 写完文件会把哈希登记进 `$script:App`，`view-task.ps1` / `chrome.ps1` 一加载就要读 `$script:Ui.skinLv`。`np.ps1`（CLI 入口）同样要加载它，否则 `$script:App` 是 `$null`，`storage.ps1` 一赋值就抛「在此对象上找不到属性 dataHash」。
+
+v1.12.0 起 `tasklist.ps1` 按职责拆成四层，dot-source 顺序固定为 **`view-anim.ps1` → `view-task.ps1` → `data-mutate.ps1` → `act-task.ps1`**：交互层调数据变更与渲染，数据变更层调渲染层，渲染层调动效层。顺序错了照样能跑（函数在调用时才解析），但顶层语句会失序——`view-anim.ps1` 里的 `$script:flashMap` 等状态必须在 `Update-Anim` 被定义前就位。
+
+v1.13.0 把 `main.ps1` 再切成三段：`main.ps1`（232 行，路径 / 窗体 / dot-source 顺序 / 启动）、`boot-controls.ps1`（362 行，控件搭建）、`boot-events.ps1`（324 行，事件绑定与外部轮询）。`boot-*` 里全是顶层语句，**必须在所有函数定义（含 `Set-RowLook` / `Apply-Layout`）之后加载**，否则控件一建就去找还没定义的函数。
+
+**38. 行配色与等级色的两层坑。** ①`$LvColors` 曾被 v1.9.0 的皮肤覆盖改写（2/3 级换成皮肤色），导致同一行换个 doing 等级就变色。分级色是「行自己的属性」，与当前执行到哪一行无关，`theme.ps1` 里必须保持 `$LvColors` 原值（L2 `#FBBF24`/`#7C5A0F`、L3 `#F87171`/`#7F2A22`、L4 `#C084FC`/`#5B2C6F`）。②`Cl()` 只接受 `#RRGGBB` 字符串，`Mix-Color` 返回的是 `System.Drawing.Color` —— 写 `Cl (Mix-Color ...)` 会在窗口启动瞬间抛「Color [A=255, R=..] 不是 Int32 的有效值」，err log 只留 `BOOT`，表现是窗口根本打不开。混色结果直接用，别再套 `Cl`。
+
+**24. 放大字号要连控件尺寸一起改。** 只把 `fBody` 从 9pt 改到 10.5pt，行高/标题栏/按钮高度不变会挤成一团。v1.3.0 的配套值：默认窗口 480×680、最小 360×460、`barH` 40、`pad` 14、行高基准 32、添加行 28、底部按钮 28。`theme.ps1` 管字号，`layout.ps1` 管位置，`view-task.ps1` 管行内尺寸，三处要一起动。
 
 **25. `File.Replace` 不能传 `$null` 备份路径。** PowerShell 会把 `$null` 绑定成空字符串，.NET 抛「路径的形式不合法」。v1.3.0 因此每次原子写都要重试 8 次（退避累计约 900ms）才落到 `WriteAllText`，表现为点圆点切换状态卡一秒 —— 而且语法、日志都不报错，只有计时才能发现。正确做法是每次生成真实备份路径 `"$Path.$tag.bak"`，替换成功后删掉。重试降到 3 次即可。用 Stopwatch 量 `Save-NotepadData`：修复前 ~950ms，修复后 15–30ms。
 
@@ -80,7 +92,7 @@
 ```powershell
 $om = [System.Windows.Forms.Control].GetMethod('OnMouseWheel', [System.Reflection.BindingFlags]'Instance,NonPublic')
 $mea = (New-Object System.Windows.Forms.MouseEventArgs -ArgumentList @([System.Windows.Forms.MouseButtons]::None, 1, 10, 10, 120)).PSObject.BaseObject
-$om.Invoke($script:list, [object[]]@($mea))
+$om.Invoke($script:Ui.list, [object[]]@($mea))
 ```
 
 注意要加 `.PSObject.BaseObject`，否则 PowerShell 传进去的是 `PSObject`，反射调用会报类型转换失败。
@@ -88,7 +100,7 @@ $om.Invoke($script:list, [object[]]@($mea))
 **28. 归属不能按"工作区"分，必须按"对话"分。** 同一个工作区可以同时开几个对话，按工作区落数据必然串号（v1.3.x 就是这个毛病）。会话 ID 从环境变量 `CODEBUDDY_SESSION_ID` 取（其次 `CLAUDE_SESSION_ID`），取 SHA256 前 8 位做短码当文件名。
 但有个坑：**WMI 的 `Win32_Process.Create` 创建的子进程不继承这个环境变量**（实测拿到空值），而窗口正是这样启动的。所以 `np.ps1` 必须把 `-Session` / `-Short` 显式写进启动命令行，靠继承会得到空 session 然后静默退回旧路径。
 
-**29. 标题要在内容哈希之外单独同步。** `Get-DataHash` 刻意只算 goal/steps/notes，这样改标题不会引起整表重渲染。但副作用是 `Sync-FromDisk` 在哈希相等时提前 `return`，`$script:doc` 不刷新，标题就永远停在旧值。v1.4.0 的修法是在那个 `return` 之前补一行 `$script:doc.title = [string]$d.title`。
+**29. 标题要在内容哈希之外单独同步。** `Get-DataHash` 刻意只算 goal/steps/notes，这样改标题不会引起整表重渲染。但副作用是 `Sync-FromDisk` 在哈希相等时提前 `return`，`$script:App.doc` 不刷新，标题就永远停在旧值。v1.4.0 的修法是在那个 `return` 之前补一行 `$script:App.doc.title = [string]$d.title`。
 
 **30. 两个窗口的数据串了怎么查。** 顺序：① `& $np windows` 看每行的短码与数据路径是否各自独立，同一行短码重复就是登记写错；② `%TEMP%\wbnotepad-err.log` 里搜 `SESSION_MISMATCH`，那是窗口启动时发现数据文件的 `session` 与入参不一致，已主动退出（说明有人手工 `-Data` 指错了文件）；③ 确认 `np.ps1` 是在带 `CODEBUDDY_SESSION_ID` 的环境里跑的 —— 在普通终端里跑会退回单文件模式。
 

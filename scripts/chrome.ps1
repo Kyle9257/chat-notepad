@@ -26,9 +26,9 @@ function Paint-Signal($graphics) {
         }
         $topRail = New-Object System.Drawing.Drawing2D.GraphicsPath
         try {
-            $topRail.AddLine(158.0, 6.0, 20.0, 6.0)
-            $topRail.AddBezier(20.0, 6.0, 7.0, 6.0, 7.0, 6.0, 7.0, 20.0)
-            $topRail.AddLine(7.0, 20.0, 7.0, 70.0)
+            $topRail.AddLine(158.0, 6.0, 28.0, 6.0)
+            $topRail.AddBezier(28.0, 6.0, 15.0, 6.0, 15.0, 6.0, 15.0, 20.0)
+            $topRail.AddLine(15.0, 20.0, 15.0, 70.0)
             $pen.Width = 5; $pen.Color = Cl $Pal.Rail
             $pen.StartCap = 'Round'
             $graphics.DrawPath($pen, $topRail)
@@ -38,7 +38,7 @@ function Paint-Signal($graphics) {
         $lampColors = @('#35503B', '#554B2D', '#583730')
         $bright = @('#40BF59', '#DFC044', '#E36D53')
         $core = @('#A4F1AE', '#FFF0A5', '#FFC0A0')
-        $activeLamp = if ($script:skinLv -ge 3) { 2 } elseif ($script:skinLv -eq 2) { 1 } else { 0 }
+        $activeLamp = if ($script:Ui.skinLv -ge 3) { 2 } elseif ($script:Ui.skinLv -eq 2) { 1 } else { 0 }
         for ($lampIndex = 0; $lampIndex -lt 3; $lampIndex++) {
             $lampX = 57 + 37 * $lampIndex
             $brush.Color = Cl $Pal.Bg
@@ -63,19 +63,22 @@ function Paint-Rail($graphics) {
     $scale = [float]($script:DpiScale * $script:Zoom)
     $graphics.ScaleTransform($scale, $scale)
     $height = [float]($script:railPanel.Height / $scale)
-    $path = New-Object System.Drawing.Drawing2D.GraphicsPath
+    $brush = New-Object System.Drawing.SolidBrush (Cl $Pal.Rail)
     $pen = New-Object System.Drawing.Pen (Cl $Pal.Rail), 5
     $pen.StartCap = 'Round'; $pen.EndCap = 'Round'
     try {
-        $path.AddLine(7.0, 0.0, 7.0, ($height-17))
-        $path.AddBezier(7.0, ($height-17), 7.0, ($height-6), 7.0, ($height-6), 20.0, ($height-6))
-        $path.AddLine(20.0, ($height-6), 27.0, ($height-6))
-        $graphics.DrawPath($pen, $path)
-        $pen.Color = Cl $Pal.RailEdge
-        $pen.Width = 0.8
-        $graphics.DrawPath($pen, $path)
+        $tip = [Drawing.PointF]::new(15, $height-16)
+        $left = [Drawing.PointF]::new(2, $height-4)
+        $right = [Drawing.PointF]::new(28, $height-5)
+        $front = [Drawing.PointF]::new(17, $height-1)
+        $graphics.DrawLine($pen, 15.0, 0.0, $tip.X, $tip.Y)
+        $pen.Width = 0.8; $pen.Color = Cl $Pal.RailEdge
+        $graphics.DrawLine($pen, 15.0, 0.0, $tip.X, $tip.Y)
+        $graphics.FillPolygon($brush, [Drawing.PointF[]]@($tip, $front, $right))
+        $brush.Color = Cl $Pal.RailEdge
+        $graphics.FillPolygon($brush, [Drawing.PointF[]]@($tip, $left, $front))
     } finally {
-        $path.Dispose(); $pen.Dispose(); $graphics.Restore($saved)
+        $brush.Dispose(); $pen.Dispose(); $graphics.Restore($saved)
     }
 }
 

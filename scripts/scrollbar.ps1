@@ -11,8 +11,8 @@ $script:thumbGrabY = 0
 $script:thumbStartOffset = 0
 
 function Get-ScrollMax {
-    $viewH = $script:list.ClientSize.Height
-    if ($viewH -le 0) { $viewH = $script:list.Height }
+    $viewH = $script:Ui.list.ClientSize.Height
+    if ($viewH -le 0) { $viewH = $script:Ui.list.Height }
     return [Math]::Max(0, ($script:scrollContentH - $viewH))
 }
 
@@ -22,21 +22,21 @@ function Set-ScrollOffset([int]$v) {
     if ($v -gt $max) { $v = $max }
     if ($v -eq $script:scrollOffset) { return }
     $script:scrollOffset = $v
-    $script:content.Top = -$v
+    $script:Ui.content.Top = -$v
     Update-Scrollbar
 }
 
 function Update-Scrollbar {
     if ($null -eq $script:scroll -or $script:scroll.IsDisposed) { return }
     $max = Get-ScrollMax
-    $viewH = $script:list.ClientSize.Height
-    if ($viewH -le 0) { $viewH = $script:list.Height }
+    $viewH = $script:Ui.list.ClientSize.Height
+    if ($viewH -le 0) { $viewH = $script:Ui.list.Height }
 
     if ($max -le 0) {
         $script:scroll.Visible = $false
         if ($script:scrollOffset -ne 0) {
             $script:scrollOffset = 0
-            $script:content.Top = 0
+            $script:Ui.content.Top = 0
         }
         return
     }
@@ -65,7 +65,7 @@ function Scroll-By([int]$deltaY) {
 
 # 事件绑定：控件创建完毕后由 main.ps1 调用
 function Bind-Scrollbar {
-    $script:list.Add_MouseWheel({
+    $script:Ui.list.Add_MouseWheel({
         # MouseEventArgs 没有 SuppressKeyPress（那是 KeyEventArgs 的成员）。
         # 之前写这一行会在滚动时抛「找不到属性 SuppressKeyPress」，弹异常框并退出窗口。
         $e = $_
@@ -83,7 +83,7 @@ function Bind-Scrollbar {
     })
     $script:thumb.Add_MouseMove({
         if (-not $script:thumbDrag) { return }
-        $viewH = $script:list.ClientSize.Height
+        $viewH = $script:Ui.list.ClientSize.Height
         $travel = $viewH - $this.Height
         if ($travel -le 0) { return }
         $max = Get-ScrollMax
@@ -101,7 +101,7 @@ function Bind-Scrollbar {
     $script:scroll.Add_MouseDown({
         if ($_.Button -ne [System.Windows.Forms.MouseButtons]::Left) { return }
         if ($script:thumb.Bounds.Contains($_.Location)) { return }
-        $page = $script:list.ClientSize.Height
+        $page = $script:Ui.list.ClientSize.Height
         if ($_.Y -lt $script:thumb.Top) { $page = -$page }
         Set-ScrollOffset ($script:scrollOffset + $page)
     })

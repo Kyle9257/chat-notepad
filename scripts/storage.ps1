@@ -110,7 +110,7 @@ function Save-NotepadData($d) {
     $json = ConvertTo-Json -InputObject $obj -Depth 6
     Write-FileAtomic $script:Data $json
     # 立即登记本次写入的内容哈希，轮询比对相同就跳过，避免一次点击渲染两遍
-    $script:dataHash = Get-DataHash $d
+    $script:App.dataHash = Get-DataHash $d
 }
 
 function Resolve-Index([string]$key) {

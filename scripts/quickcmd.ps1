@@ -2,7 +2,7 @@
 # 与待办页共用 list / content / scroll / thumb，靠 $script:activeTab 分支。
 
 function Get-QcmdById([string]$key) {
-    foreach ($it in @($script:qcmdDoc.items)) { if ($it.id -eq $key) { return $it } }
+    foreach ($it in @($script:App.qcmdDoc.items)) { if ($it.id -eq $key) { return $it } }
     return $null
 }
 
@@ -16,13 +16,13 @@ function Set-QcmdHint([string]$msg) {
 }
 
 function RenderQuickAll {
-    $script:qcmdDoc = Get-QcmdData
-    $items = @($script:qcmdDoc.items)
-    $script:content.SuspendLayout()
-    foreach ($ctl in @($script:content.Controls)) {
+    $script:App.qcmdDoc = Get-QcmdData
+    $items = @($script:App.qcmdDoc.items)
+    $script:Ui.content.SuspendLayout()
+    foreach ($ctl in @($script:Ui.content.Controls)) {
         if ($ctl -ne $script:dragLine -and $ctl -ne $script:txtEdit) { $ctl.Dispose() }
     }
-    $script:rowCtl = @{}
+    $script:Ui.rowCtl = @{}
     $script:rowTop = @{}
     $script:rowHMap = @{}
     $script:lastRow = $null
@@ -34,7 +34,7 @@ function RenderQuickAll {
         $emp.Font = $script:fSmall
         $emp.AutoSize = $false
         $emp.SetBounds((S 18), (S 10), ($script:listW - (S 50)), (S 44))
-        $script:content.Controls.Add($emp)
+        $script:Ui.content.Controls.Add($emp)
     }
 
     $rowW = $script:listW - $script:ScrollW - (S 6)
@@ -57,7 +57,7 @@ function RenderQuickAll {
         $row.SetBounds((S 4), $ry, $rowW, $rowInner)
         $row.Tag = $it.id
         $row.ContextMenuStrip = $script:cmsQ
-        $script:content.Controls.Add($row)
+        $script:Ui.content.Controls.Add($row)
         $script:rowTop[$it.id] = $ry
         $script:rowHMap[$it.id] = $rowInner + (S 2)
 
@@ -114,20 +114,20 @@ function RenderQuickAll {
         $dl.SetBounds(($rowW - (S 28)), (S 3), (S 22), (S 22))
         $dl.Add_MouseEnter({ $this.ForeColor = (Cl $Pal.Danger) })
         $dl.Add_MouseLeave({ $this.ForeColor = (Cl $Pal.Dim) })
-        $dl.Add_Click({ Remove-Qcmd ([string]$this.Tag); $script:qcmdHash = (Get-QcmdHash (Get-QcmdData)); RenderQuickAll })
+        $dl.Add_Click({ Remove-Qcmd ([string]$this.Tag); $script:App.qcmdHash = (Get-QcmdHash (Get-QcmdData)); RenderQuickAll })
         $row.Controls.Add($dl)
 
-        $script:rowCtl[$it.id] = @{ row = $row; dot = $go; text = $tx; del = $dl }
+        $script:Ui.rowCtl[$it.id] = @{ row = $row; dot = $go; text = $tx; del = $dl }
         $ry += $rowInner + (S 2)
     }
-    $script:content.ResumeLayout()
+    $script:Ui.content.ResumeLayout()
     $script:scrollContentH = $ry
     # content 高度必须覆盖全部行，否则滚到底最后一行会被父面板裁掉一截
-    $script:content.Height = [Math]::Max($script:list.ClientSize.Height, [int]$ry)
-    if ($script:scrollOffset -gt ($ry - $script:list.ClientSize.Height)) {
+    $script:Ui.content.Height = [Math]::Max($script:Ui.list.ClientSize.Height, [int]$ry)
+    if ($script:scrollOffset -gt ($ry - $script:Ui.list.ClientSize.Height)) {
         $script:scrollOffset = 0
-        $script:content.Top = 0
-        Set-ScrollOffset ($ry - $script:list.ClientSize.Height)
+        $script:Ui.content.Top = 0
+        Set-ScrollOffset ($ry - $script:Ui.list.ClientSize.Height)
     }
     Update-Scrollbar
 }
@@ -148,7 +148,7 @@ function Add-QcmdFromInput {
     if ([string]::IsNullOrWhiteSpace($text)) { return }
     [void](Add-Qcmd $label $text)
     $script:txtQNew.Text = ''
-    $script:qcmdHash = Get-QcmdHash (Get-QcmdData)
+    $script:App.qcmdHash = Get-QcmdHash (Get-QcmdData)
     RenderQuickAll
     Set-QcmdHint '已收藏，点 ▶ 送进对话栏'
 }
@@ -156,7 +156,7 @@ function Add-QcmdFromInput {
 function Invoke-Qcmd([string]$key) {
     $it = Use-Qcmd $key
     if ($null -eq $it) { return }
-    $script:qcmdHash = Get-QcmdHash (Get-QcmdData)
+    $script:App.qcmdHash = Get-QcmdHash (Get-QcmdData)
     $state = Send-QcmdToChat ([string]$it.text)
     RenderQuickAll
     switch ($state) {
@@ -193,7 +193,7 @@ function Finish-QEdit([bool]$commit) {
         $script:txtEdit.Visible = $false
         if ($commit -and $id -and -not [string]::IsNullOrWhiteSpace($txt)) {
             [void](Update-Qcmd $id '' $txt)
-            $script:qcmdHash = Get-QcmdHash (Get-QcmdData)
+            $script:App.qcmdHash = Get-QcmdHash (Get-QcmdData)
             RenderQuickAll
         }
     } finally { $script:editLock = $false }
@@ -206,9 +206,9 @@ function Stop-QEdit {
 function Sync-QcmdFromDisk {
     $d = Get-QcmdData
     $h = Get-QcmdHash $d
-    if ($h -eq $script:qcmdHash) { return }
-    $script:qcmdHash = $h
-    $script:qcmdDoc = $d
+    if ($h -eq $script:App.qcmdHash) { return }
+    $script:App.qcmdHash = $h
+    $script:App.qcmdDoc = $d
     if ($script:activeTab -eq 'quick' -and -not $script:editing) { RenderQuickAll }
 }
 
@@ -232,11 +232,11 @@ function New-QcmdMenus {
         $v = [Microsoft.VisualBasic.Interaction]::InputBox('新标签', '快捷命令', [string]$it.label)
         if (-not [string]::IsNullOrWhiteSpace($v)) {
             [void](Update-Qcmd $id $v '')
-            $script:qcmdHash = Get-QcmdHash (Get-QcmdData)
+            $script:App.qcmdHash = Get-QcmdHash (Get-QcmdData)
             RenderQuickAll
         }
     })
-    $del.Add_Click({ $id = Get-QcmdMenuId; if ($id) { [void](Remove-Qcmd $id); $script:qcmdHash = Get-QcmdHash (Get-QcmdData); RenderQuickAll } })
+    $del.Add_Click({ $id = Get-QcmdMenuId; if ($id) { [void](Remove-Qcmd $id); $script:App.qcmdHash = Get-QcmdHash (Get-QcmdData); RenderQuickAll } })
     $script:cmsQ = $m
 }
 
