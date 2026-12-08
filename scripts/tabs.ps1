@@ -8,10 +8,10 @@ function Set-TabLook {
     $isPlan = ($script:activeTab -eq 'plan')
     $a = $script:tabPlan
     $b = $script:tabQuick
-    $a.BackColor = if ($isPlan) { Cl $Pal.Bg3 } else { Cl $Pal.Bg2 }
-    $b.BackColor = if ($isPlan) { Cl $Pal.Bg2 } else { Cl $Pal.Bg3 }
-    $a.ForeColor = if ($isPlan) { Cl $Pal.Fg } else { Cl $Pal.Muted }
-    $b.ForeColor = if ($isPlan) { Cl $Pal.Muted } else { Cl $Pal.Fg }
+    $a.BackColor = Cl $Pal.Bg
+    $b.BackColor = Cl $Pal.Bg
+    $a.ForeColor = if ($isPlan) { Cl $Pal.Accent } else { Cl $Pal.Muted }
+    $b.ForeColor = if ($isPlan) { Cl $Pal.Muted } else { Cl $Pal.Accent }
     $script:tabLine.Left = if ($isPlan) { $a.Left } else { $b.Left }
     $script:tabLine.Width = if ($isPlan) { $a.Width } else { $b.Width }
 }

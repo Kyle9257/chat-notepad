@@ -87,6 +87,7 @@ $script:SkillDir = $PSScriptRoot
 . (Join-Path $PSScriptRoot 'tabs.ps1')
 . (Join-Path $PSScriptRoot 'quickcmd.ps1')
 . (Join-Path $PSScriptRoot 'layout.ps1')
+. (Join-Path $PSScriptRoot 'chrome.ps1')
 
 # ---------------- 数据与归属校验 ----------------
 $script:doc = Get-NotepadData
@@ -140,17 +141,18 @@ if (Test-Path $script:stateFile) {
         }
     } catch { }
 }
-if ($script:Zoom -ne 1.0) { Build-Fonts }
+if ($script:Zoom -ne 1.2) { Build-Fonts }
 
-# 旧默认尺寸视为「没手动改过」，迁移到当前默认
-if ($script:Zoom -eq 1.0 -and $script:W -gt 0 -and $script:W -le [int](425 * $script:DpiScale)) { $script:W = 0 }
-if ($script:H -gt 0 -and $script:H -le [int](585 * $script:DpiScale)) { $script:H = 0 }
+# 旧默认尺寸视为「没手动改过」，迁移到当前默认。
+# v1.9.0 默认字号 1.2（窗口随 Zoom 变为 576x816），旧的 480x680 / 338x540 都算没改过
+if ($script:W -gt 0 -and $script:W -le [int](485 * $script:DpiScale)) { $script:W = 0 }
+if ($script:H -gt 0 -and $script:H -le [int](685 * $script:DpiScale)) { $script:H = 0 }
 if ($script:W -le 0) { $script:W = S 480 }
 if ($script:H -le 0) { $script:H = S 680 }
 $script:W = [Math]::Max($script:W, (S 360))
 $script:H = [Math]::Max($script:H, (S 460))
 
-$script:HMin = S 38
+$script:HMin = S 30
 $script:Grip = S 8
 
 # ---------------- 窗体 ----------------
@@ -160,12 +162,12 @@ $form.StartPosition   = 'Manual'
 $form.Size            = New-Object System.Drawing.Size($script:W, $script:H)
 $form.BackColor       = Cl $Pal.Bg
 $form.TopMost         = $true
-$form.ShowInTaskbar   = $false
-$form.MinimizeBox     = $false
-$form.MaximizeBox     = $false
+$form.ShowInTaskbar   = $true
+$form.MinimizeBox     = $true
+$form.MaximizeBox     = $true
 $form.Text            = '对话记事本'
 $form.KeyPreview      = $true
-$form.MinimumSize     = New-Object System.Drawing.Size((S 320), (S 400))
+$form.MinimumSize     = New-Object System.Drawing.Size((S 360), (S 460))
 $script:form = $form
 
 # 初始位置：默认贴右上，有记忆则恢复（越界自动丢弃）
@@ -239,6 +241,22 @@ try {
 $bar.Controls.Add($picIcon)
 $script:picIcon = $picIcon
 
+$lblVersion = New-Object System.Windows.Forms.Label
+$lblVersion.TextAlign = 'MiddleLeft'
+$versionMatch = Select-String -LiteralPath (Join-Path (Split-Path $PSScriptRoot -Parent) 'SKILL.md') -Pattern '^version:\s*(.+)$'
+$lblVersion.Text = if ($versionMatch) { 'v' + $versionMatch.Matches[0].Groups[1].Value.Trim() } else { '' }
+$lblVersion.Font = $script:fSmall
+$lblVersion.ForeColor = Cl $Pal.Muted
+$bar.Controls.Add($lblVersion)
+$signalPanel = New-Object System.Windows.Forms.Panel
+$signalPanel.Add_Paint({ Paint-Signal $_.Graphics })
+$bar.Controls.Add($signalPanel)
+Enable-DoubleBuffer $signalPanel
+$railPanel = New-Object System.Windows.Forms.Panel
+$railPanel.Add_Paint({ Paint-Rail $_.Graphics })
+$form.Controls.Add($railPanel)
+Enable-DoubleBuffer $railPanel
+
 # 归属短码：多窗口并存时靠它 + 颜色区分是哪个对话的窗口
 $lblTag = New-Object System.Windows.Forms.Label
 $lblTag.Text = ''
@@ -267,10 +285,16 @@ function New-BarBtn([string]$t) {
     return $b
 }
 
-$btnFold  = New-BarBtn '—'
 $btnClose = New-BarBtn '×'
-$bar.Controls.Add($btnFold)
+$btnMin = New-BarBtn '−'
+$btnMax = New-BarBtn '□'
 $bar.Controls.Add($btnClose)
+$bar.Controls.Add($btnMin)
+$bar.Controls.Add($btnMax)
+$chromeTips = New-Object System.Windows.Forms.ToolTip
+$chromeTips.SetToolTip($btnMin, '最小化')
+$chromeTips.SetToolTip($btnMax, '最大化 / 还原')
+$chromeTips.SetToolTip($btnClose, '关闭')
 
 function Send-NcDrag([int]$hit) {
     # WM_NCLBUTTONDOWN 的 lParam 是屏幕坐标，传 0 会让窗口按错误偏移跳动
@@ -289,6 +313,9 @@ Enable-Drag $lblTitle
 Enable-Drag $lblTag
 Enable-Drag $lblBadge
 Enable-Drag $picIcon
+Enable-Drag $lblVersion
+Enable-Drag $signalPanel
+$bar.Add_DoubleClick({ Toggle-WindowSize })
 
 # ---------------- 顶部 Tab ----------------
 [void](New-TabStrip $form)
@@ -400,8 +427,8 @@ $form.Controls.Add($txtNew)
 $btnAdd = New-Object System.Windows.Forms.Label
 $btnAdd.Text = '+'
 $btnAdd.TextAlign = 'MiddleCenter'
-$btnAdd.BackColor = Cl $Pal.Bg2
-$btnAdd.ForeColor = Cl $Pal.Accent
+$btnAdd.BackColor = Cl $script:skinBg
+$btnAdd.ForeColor = Cl $script:skinFg
 $btnAdd.Font = $script:fSym
 $btnAdd.Cursor = 'Hand'
 $form.Controls.Add($btnAdd)
@@ -455,8 +482,8 @@ $form.Controls.Add($txtQNew)
 $btnQAdd = New-Object System.Windows.Forms.Label
 $btnQAdd.Text = '+'
 $btnQAdd.TextAlign = 'MiddleCenter'
-$btnQAdd.BackColor = Cl $Pal.Bg2
-$btnQAdd.ForeColor = Cl $Pal.Accent
+$btnQAdd.BackColor = Cl $script:skinBg
+$btnQAdd.ForeColor = Cl $script:skinFg
 $btnQAdd.Font = $script:fSym
 $btnQAdd.Cursor = 'Hand'
 $form.Controls.Add($btnQAdd)
@@ -476,12 +503,13 @@ function New-FootBtn([string]$t) {
     $b = New-Object System.Windows.Forms.Label
     $b.Text = $t
     $b.TextAlign = 'MiddleCenter'
-    $b.BackColor = Cl $Pal.Bg2
-    $b.ForeColor = Cl $Pal.Muted
+    $b.BackColor = Cl $script:skinBg
+    $b.ForeColor = Cl $script:skinFg
     $b.Font = $script:fSmall
     $b.Cursor = 'Hand'
-    $b.Add_MouseEnter({ $this.BackColor = (Cl '#333941'); $this.ForeColor = (Cl $Pal.Fg) })
-    $b.Add_MouseLeave({ $this.BackColor = (Cl $Pal.Bg2); $this.ForeColor = (Cl $Pal.Muted) })
+    # 悬停态固定提亮；离开时回到当前皮肤色（跟随 doing 等级，不能写死 Bg2）
+    $b.Add_MouseEnter({ $this.BackColor = (Cl '#3A4048'); $this.ForeColor = (Cl $Pal.Fg) })
+    $b.Add_MouseLeave({ $this.BackColor = (Cl $script:skinBg); $this.ForeColor = (Cl $script:skinFg) })
     return $b
 }
 
@@ -677,8 +705,9 @@ foreach ($c in @($bar, $lblTitle, $lblTag, $lblBadge, $lblGoal, $list, $content,
 # 切到别的窗口也算离开，不然编辑框会一直挂在最上面
 $form.Add_Deactivate({ Stop-Edit })
 
-$btnFold.Add_Click({ Set-Collapsed (-not $script:collapsed) })
 $btnClose.Add_Click({ $form.Close() })
+$btnMin.Add_Click({ $form.WindowState = 'Minimized' })
+$btnMax.Add_Click({ Toggle-WindowSize })
 $btnCopy.Add_Click({ Copy-All })
 $btnClear.Add_Click({ Clear-Done })
 $btnReset.Add_Click({ Reset-All })
@@ -727,11 +756,15 @@ $script:animTimer.Interval = 33
 $script:animTimer.Add_Tick({ Update-Anim })
 
 $form.Add_Resize({
+    if ($form.WindowState -eq 'Minimized') { return }
+    $btnMax.Text = if ($form.WindowState -eq 'Maximized') { '❐' } else { '□' }
+    Ensure-Anim
     if ($script:suppressResize -or $script:collapsed) { return }
     if ($form.Width -eq $script:W -and $form.Height -eq $script:H) { return }
     $script:W = $form.Width
     $script:H = $form.Height
     Apply-Layout
+    Update-FormRegion
     $script:resizeTimer.Stop()
     $script:resizeTimer.Start()
     $now = Get-Date
@@ -772,8 +805,8 @@ $form.Add_KeyDown({
             'Add'       { $e.SuppressKeyPress = $true; Set-Zoom ($script:Zoom + 0.1) }
             'OemMinus'  { $e.SuppressKeyPress = $true; Set-Zoom ($script:Zoom - 0.1) }
             'Subtract'  { $e.SuppressKeyPress = $true; Set-Zoom ($script:Zoom - 0.1) }
-            'D0'        { $e.SuppressKeyPress = $true; Set-Zoom 1.0 }
-            'NumPad0'   { $e.SuppressKeyPress = $true; Set-Zoom 1.0 }
+            'D0'        { $e.SuppressKeyPress = $true; Set-Zoom 1.2 }
+            'NumPad0'   { $e.SuppressKeyPress = $true; Set-Zoom 1.2 }
         }
         return
     }

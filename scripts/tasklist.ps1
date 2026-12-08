@@ -32,6 +32,58 @@ function Get-LevelMark([int]$lv) {
     switch ($lv) { 2 { '! ' } 3 { '!! ' } 4 { '!!! ' } default { '' } }
 }
 
+# 界面骨架当前皮肤：跟随 doing 项的分级。初值 = 1 级默认（橙 + Bg2）。
+$script:skinLv = 0
+$script:skinFg = '#F59E0B'
+$script:skinBg = '#2B2F35'
+
+# 换肤只在等级变化时动控件；RenderStats 每次渲染都会调，等级没变时代价为零。
+function Update-Skin {
+    $lv = 1
+    foreach ($s in @($script:doc.steps)) {
+        if ($s.status -eq 'doing') { $lv = Get-StepLevel $s; break }
+    }
+    if ($lv -eq $script:skinLv) { return }
+    $script:skinLv = $lv
+    foreach ($skinKey in $WindowSkins[$lv].Keys) { $Pal[$skinKey] = $WindowSkins[$lv][$skinKey] }
+    $skin = $LvSkin[$lv]
+    $script:skinFg = $skin.fg
+    $script:skinBg = $skin.bg
+    $fg = Cl $skin.fg
+    $bg = Cl $skin.bg
+    # 强调类：进度条 / 插入线 / Tab 激活下划线
+    $script:pbarFg.BackColor = $fg
+    $script:dragLine.BackColor = $fg
+    $script:tabLine.BackColor = $fg
+    # 按钮骨架：添加按钮（两页）+ 底部三个操作按钮的底色与文字
+    foreach ($b in @($script:btnAdd, $script:btnQAdd, $script:btnCopy, $script:btnClear, $script:btnReset)) {
+        $b.BackColor = $bg
+        $b.ForeColor = $fg
+    }
+    foreach ($ctl in @($form, $list, $content, $railPanel, $script:tabStrip, $gRight, $gBottom, $gCorner)) {
+        if ($ctl) { $ctl.BackColor = Cl $Pal.Bg }
+    }
+    foreach ($ctl in @($bar, $picIcon, $signalPanel, $scroll)) { if ($ctl) { $ctl.BackColor = Cl $Pal.Bg2 } }
+    foreach ($ctl in @($txtNew, $txtNote, $txtQNew, $txtEdit)) {
+        $ctl.BackColor = Cl $Pal.Bg3
+        $ctl.ForeColor = Cl $Pal.Fg
+    }
+    $lblTitle.ForeColor = Cl $Pal.Fg
+    foreach ($ctl in @($lblBadge, $lblVersion, $btnMin, $btnMax, $btnClose)) { $ctl.ForeColor = Cl $Pal.Muted }
+    foreach ($ctl in @($lblSec1, $lblSec2, $lblHint, $lblQSec, $lblQHint)) { $ctl.ForeColor = Cl $Pal.Dim }
+    $sep1.BackColor = Cl $Pal.Line
+    $pbarBg.BackColor = Cl $Pal.Bg3
+    $thumb.BackColor = Cl $Pal.Muted
+    Set-TabLook
+    if ($script:activeTab -eq 'plan') {
+        foreach ($rowId in @($script:rowCtl.Keys)) { Set-RowLook $rowId }
+    } elseif ($script:rowCtl.Count -gt 0) {
+        RenderQuickAll
+    }
+    $signalPanel.Invalidate()
+    $railPanel.Invalidate()
+}
+
 # 显示编号不入库：一级按顶层顺序 1. / 二级按父项内顺序 1-
 $script:topNo = @{}
 $script:childNo = @{}
@@ -65,14 +117,15 @@ function RenderStats {
     $doneN = @($d.steps | Where-Object { $_.status -eq 'done' }).Count
     $script:lblBadge.Text = "$doneN/$total"
 
+    Update-Skin
     if ([string]::IsNullOrWhiteSpace($d.goal)) {
         $script:lblGoal.Text = '（未设定目标）'
         $script:lblGoal.ForeColor = Cl $Pal.Dim
     } else {
         $script:lblGoal.Text = $d.goal
-        $script:lblGoal.ForeColor = Cl $Pal.Accent
+        $script:lblGoal.ForeColor = Cl $script:skinFg
     }
-    $script:pbarFg.BackColor = if ($total -gt 0 -and $doneN -eq $total) { Cl $Pal.Gold } else { Cl $Pal.Accent }
+    $script:pbarFg.BackColor = if ($total -gt 0 -and $doneN -eq $total) { Cl $Pal.Gold } else { Cl $script:skinFg }
     Sync-Progress
 
     if ($script:form.ActiveControl -ne $script:txtNote -and -not $script:editing) {
@@ -312,7 +365,7 @@ function Sync-FromDisk {
 function RenderAll {
     $script:renderAllCount++
     # 两页共用同一个视口 / 滚动条，按当前 Tab 决定渲染哪套行
-    if ($script:activeTab -eq 'quick') { RenderQuickAll; return }
+    if ($script:activeTab -eq 'quick') { RenderStats; RenderQuickAll; return }
     $d = $script:doc
     RenderStats
 

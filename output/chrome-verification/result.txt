@@ -1,0 +1,1 @@
+PASS: L1-L4 themes, idle, layouts at 0.8/1.2/1.8, fold, maximize/restore, minimize, tabs, UI state, incremental status, add/edit/reorder/delete, child ownership and cascading delete, title sync, quick command add/edit, session file isolation.

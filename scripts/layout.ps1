@@ -3,10 +3,16 @@
 
 function Save-UiState {
     try {
-        $x = $script:form.Left
-        $y = $script:form.Top
-        $w = $script:W
-        $h = $script:H
+        if ($form.WindowState -ne 'Normal') {
+            $bounds = $form.RestoreBounds
+            $x = $bounds.X; $y = $bounds.Y
+            $w = $bounds.Width; $h = $bounds.Height
+        } else {
+            $x = $script:form.Left
+            $y = $script:form.Top
+            $w = $script:W
+            $h = $script:H
+        }
         $cv = if ($script:collapsed) { 1 } else { 0 }
         $z = $script:Zoom.ToString($script:inv)
         [System.IO.File]::WriteAllText($script:stateFile, "$x,$y,$w,$h,$cv,$z", $script:enc0)
@@ -15,7 +21,7 @@ function Save-UiState {
 
 
 function Update-FormRegion {
-    if ($script:collapsed) {
+    if ($script:collapsed -or $form.WindowState -eq 'Maximized') {
         $form.Region = $null
         return
     }
@@ -28,47 +34,49 @@ function Update-FormRegion {
     $rp.AddArc($rw - $rr, $rh - $rr, $rr, $rr, 0, 90)
     $rp.AddArc(0, $rh - $rr, $rr, $rr, 90, 90)
     $rp.CloseFigure()
+    $oldRegion = $form.Region
     $form.Region = New-Object System.Drawing.Region($rp)
+    $rp.Dispose()
+    if ($oldRegion) { $oldRegion.Dispose() }
 }
 
-# 标题栏单独排布：右侧从右往左 close → fold → badge → tag → title（弹性占剩余宽度）。
+# 顶部为图标、版本和窗口按钮，主题行从标题栏下沿开始。
 # 折叠态窗口高度变化但宽度不变，所以折叠时也要能单独调用这里。
 function Set-BarLayout {
     $W = $script:W
     $grid = $script:Grip
     $btnW = S 22
     $closeX = $W - $grid - $btnW - (S 10)
-    $foldX  = $closeX - $btnW - (S 6)
-    $badgeW = S 54
-    $badgeX = $foldX - $badgeW - (S 8)
-    $tagW   = S 40
-    $tagX   = $badgeX - $tagW - (S 6)
-    # 技能图标占标题栏左侧，标题随之右移；图标缺失时标题回到原位
-    # 透明底字迹拉宽后约 1.86:1，Zoom 模式下高度撑满标题栏
-    $iconS = S 34
-    $iconW = (S 34) + (S 29)
-    $titleX = S 14
-    if ($script:picIcon -and $script:picIcon.Image) {
-        $script:picIcon.SetBounds((S 10), (S 3), $iconW, $iconS)
-        $titleX = (S 10) + $iconW + (S 8)
-    }
-    $titleW = $tagX - $titleX - (S 6)
-    if ($titleW -lt (S 60)) { $titleW = S 60 }
-
-    $bar.SetBounds(0, 0, $W, (S 40))
-    $lblTitle.SetBounds($titleX, (S 10), $titleW, (S 21))
-    $lblTag.SetBounds($tagX, (S 12), $tagW, (S 18))
-    $lblBadge.SetBounds($badgeX, (S 12), $badgeW, (S 18))
-    $btnFold.SetBounds($foldX, (S 9), $btnW, $btnW)
-    $btnClose.SetBounds($closeX, (S 9), $btnW, $btnW)
+    $maxX = $closeX - $btnW - (S 7)
+    $minX = $maxX - $btnW - (S 7)
+    $signalPanel.SetBounds(0, $script:HMin, (S 164), (S 70))
+    $bar.SetBounds(0, 0, $W, $(if ($script:collapsed) { $script:HMin } else { $signalPanel.Bottom }))
+    $picIcon.SetBounds((S 12), (S 3), (S 45), (S 24))
+    $lblVersion.SetBounds((S 63), 0, ([Math]::Max(0, $minX-(S 71))), $script:HMin)
+    $btnMin.SetBounds($minX, (S 4), $btnW, $btnW)
+    $btnMax.SetBounds($maxX, (S 4), $btnW, $btnW)
+    $btnClose.SetBounds($closeX, (S 4), $btnW, $btnW)
+    $titleX = S 174
+    $lblTitle.SetBounds($titleX, ($signalPanel.Top+(S 19)), ([Math]::Max((S 80), $W-$titleX-(S 20))), (S 24))
+    $lblBadge.SetBounds($titleX, ($signalPanel.Top+(S 45)), (S 44), (S 18))
+    $lblTag.SetBounds(($titleX+(S 46)), $lblBadge.Top, (S 44), (S 18))
+    foreach ($ctl in @($signalPanel, $lblTitle, $lblBadge, $lblTag)) { $ctl.Visible = -not $script:collapsed }
+    $railPanel.Visible = -not $script:collapsed
+    $railPanel.BringToFront()
+    $railPanel.Invalidate()
+    $signalPanel.Invalidate()
 }
 
 function Set-TabLayout {
-    $pad = S 14
+    $pad = S 30
     $tabW = S 118
-    $script:tabStrip.SetBounds(0, (S 40), $script:W, (S 30))
+    $script:tabStrip.SetBounds((S 30), $bar.Bottom, ($script:W-(S 38)), (S 30))
+    $pad = 0
     $script:tabPlan.SetBounds($pad, 0, $tabW, (S 30))
     $script:tabQuick.SetBounds(($pad + $tabW + (S 6)), 0, $tabW, (S 30))
+    $script:tabLine.Top = S 28
+    $script:tabLine.Height = S 2
+    $script:tabLine.BringToFront()
     Set-TabLook
 }
 
@@ -78,10 +86,10 @@ function Apply-Layout {
     $W = $script:W
     $H = $script:H
     $grid = $script:Grip
-    $pad = S 14
-    $barH = S 40
+    $pad = S 30
+    $barH = $bar.Bottom
     $tabH = S 30
-    $inner = $W - (2 * $pad) - $grid
+    $inner = $W - $pad - (S 18) - $grid
     $rowH = S 32
 
     $script:Pad = $pad
@@ -96,6 +104,7 @@ function Apply-Layout {
     $footY = $H - $grid - (S 4) - $footH
     $pbarY = $footY - (S 10)
     $noteBottom = $pbarY - (S 10)
+    $controlsTop = $footY
 
     $addH = S 28
     $noteLblH = S 18
@@ -110,6 +119,7 @@ function Apply-Layout {
         $listTop = $bodyTop + (S 18) + (S 2)
         $qAddH = S 46
         $qAddY = $H - $grid - (S 8) - $qAddH
+        $controlsTop = $qAddY
         $listH = $qAddY - (S 6) - $listTop
         if ($listH -lt (S 100)) { $listH = S 100 }
         $txtQNew.SetBounds($pad, $qAddY, ($inner - (S 42)), $qAddH)
@@ -125,7 +135,7 @@ function Apply-Layout {
         $listTop = $y
 
         $flex = $noteBottom - $listTop - ($listGap + $addH + $noteGap + $noteLblH + $lblGap)
-        if ($flex -lt (S 120)) { $flex = S 120 }
+        if ($flex -lt (S 50)) { $flex = S 50 }
         $listH = [int]($flex * 0.62)
         $noteH = $flex - $listH
 
@@ -144,9 +154,9 @@ function Apply-Layout {
         $pbarFg.Height = (S 5)
 
         $gap = S 6
-        $bw1 = [int]($inner * 0.26)
-        $bw2 = [int]($inner * 0.26)
-        $bw3 = [int]($inner * 0.18)
+        $bw1 = [int](($inner - 2*$gap) * 0.30)
+        $bw2 = [int](($inner - 2*$gap) * 0.40)
+        $bw3 = $inner - 2*$gap - $bw1 - $bw2
         $bx = $pad
         $btnCopy.SetBounds($bx, $footY, $bw1, $footH); $bx += $bw1 + $gap
         $btnClear.SetBounds($bx, $footY, $bw2, $footH); $bx += $bw2 + $gap
@@ -156,8 +166,9 @@ function Apply-Layout {
         if ($lblHint.Visible) { $lblHint.SetBounds($bx, ($footY + (S 3)), $hintW, (S 18)) }
     }
 
-    $script:listW = $W - $grid
-    $list.SetBounds(0, $listTop, $script:listW, $listH)
+    $railPanel.SetBounds(0, $barH, (S 30), ($controlsTop - (S 8) - $barH))
+    $script:listW = $W - $grid - $pad
+    $list.SetBounds($pad, $listTop, $script:listW, $listH)
     # 内容区扣掉自绘滚动条宽度；滚动条压在右侧上层。
     # content 高度必须覆盖全部行，不能只等于视口高度：行超出 content 边界时，
     # 滚到底最后一行会被父面板裁掉一截。高度取「视口」与「已有内容」的较大值。
@@ -198,13 +209,14 @@ function Set-BodyVisible([bool]$v) {
     $script:tabStrip.Visible = $v
     $list.Visible = $v
     foreach ($ctl in @($lblGoal, $sep1, $lblSec1, $txtNew, $btnAdd, $lblSec2, $txtNote,
-                       $pbarBg, $pbarFg, $btnCopy, $btnClear, $btnReset, $lblHint)) {
+                       $pbarBg, $pbarFg, $btnCopy, $btnClear, $btnReset)) {
         $ctl.Visible = ($v -and $plan)
     }
     foreach ($ctl in @($lblQSec, $txtQNew, $btnQAdd, $lblQHint)) {
         $ctl.Visible = ($v -and -not $plan)
     }
     foreach ($ctl in @($gRight, $gBottom, $gCorner)) { $ctl.Visible = $v }
+    $lblHint.Visible = $false
 }
 
 function Set-PageVisible([bool]$plan) {
@@ -212,10 +224,11 @@ function Set-PageVisible([bool]$plan) {
 }
 
 function Set-Collapsed([bool]$v) {
+    if ($form.WindowState -eq 'Maximized') { $form.WindowState = 'Normal' }
     $script:suppressResize = $true
     $script:collapsed = $v
+    Set-BarLayout
     Set-BodyVisible (-not $v)
-    $btnFold.Text = if ($v) { '＋' } else { '—' }
     if ($v) {
         $form.MinimumSize = New-Object System.Drawing.Size(0, 0)
         if ($script:dragLine) { $script:dragLine.Visible = $false }
@@ -225,7 +238,7 @@ function Set-Collapsed([bool]$v) {
     } else {
         $form.Height = $script:H
         Update-FormRegion
-        $form.MinimumSize = New-Object System.Drawing.Size((S 320), (S 400))
+        $form.MinimumSize = New-Object System.Drawing.Size((S 360), (S 460))
         Apply-Layout
         RenderAll
     }
@@ -246,22 +259,25 @@ function Set-Zoom([double]$target) {
     $script:suppressResize = $true
     $script:W = [int]([Math]::Round($script:W * $ratio))
     $script:H = [int]([Math]::Round($script:H * $ratio))
-    $script:W = [Math]::Max($script:W, (S 320))
-    $script:H = [Math]::Max($script:H, (S 400))
-    $script:HMin = S 38
+    $script:W = [Math]::Max($script:W, (S 360))
+    $script:H = [Math]::Max($script:H, (S 460))
+    $script:HMin = S 30
     $script:Grip = S 8
     if (-not $script:collapsed) {
-        $form.MinimumSize = New-Object System.Drawing.Size((S 320), (S 400))
+        $form.MinimumSize = New-Object System.Drawing.Size((S 360), (S 460))
         $form.Size = New-Object System.Drawing.Size($script:W, $script:H)
         Update-FormRegion
     } else {
         $form.Width = $script:W
+        $form.Height = $script:HMin
     }
 
     $lblTitle.Font = $script:fTitle
+    $lblVersion.Font = $script:fSmall
+    $btnMin.Font = $script:fSym
+    $btnMax.Font = $script:fSym
     $lblTag.Font = $script:fSmall
     $lblBadge.Font = $script:fSmall
-    $btnFold.Font = $script:fSym
     $btnClose.Font = $script:fSym
     $lblGoal.Font = $script:fSmall
     $lblSec1.Font = $script:fSmall
