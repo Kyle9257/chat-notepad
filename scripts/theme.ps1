@@ -37,8 +37,9 @@ $Pal = @{
 }
 $FONT = 'Microsoft YaHei UI'
 
-# 任务分级配色（1=一般不设色，走默认灰阶）：
-# bright 用于 todo/doing 文字与光条亮端，dim 用于呼吸暗端。1 级回落到 Doing 青。
+# 任务分级配色：每一行按自己写规划时定的级别固定取色，与「当前执行到哪一行」无关。
+# bright 用于文字与光条，dim 用于呼吸暗端与待办态光条。
+# 1 级不设色（走默认灰阶），所以这里只定义 2–4 级。
 $LvColors = @{
     2 = @{ bright = '#FBBF24'; dim = '#7C5A0F' }   # 中度：黄
     3 = @{ bright = '#F87171'; dim = '#7F2A22' }   # 核心：橙红
@@ -60,8 +61,8 @@ $WindowSkins = @{
     4 = @{ Bg='#29262D'; Bg2='#322D38'; Bg3='#221E28'; Line='#494052'; Fg='#E8E2EE'; Muted='#BDB3C7'; Dim='#84798F'; Accent='#C084FC'; Doing='#C084FC'; DoingDim='#5B2C6F'; RowDoing='#3D2F4A'; Rail='#44394F'; RailEdge='#6C567D'; Button='#3D3048' }
 }
 foreach ($skinKey in $WindowSkins[1].Keys) { $Pal[$skinKey] = $WindowSkins[1][$skinKey] }
-$LvColors[2] = @{ bright='#E6C653'; dim='#494623' }
-$LvColors[3] = @{ bright='#F0846B'; dim='#532E26' }
+# 分级色不再跟随皮肤。v1.9.0 曾把 2/3 级改成皮肤色，导致「同一行换个 doing 等级就变色」，
+# 与「每行按自己级别固定配色」冲突，此处保持 LvColors 原值。
 $LvSkin = @{}
 foreach ($skinLevel in 1..4) {
     $LvSkin[$skinLevel] = @{ fg=$WindowSkins[$skinLevel].Accent; bg=$WindowSkins[$skinLevel].Button }
