@@ -12,6 +12,10 @@
 - 支持任务栏恢复最小化窗口、最大化与还原，保留 Esc 折叠、字号缩放、速记及快捷命令。
 - 修复 Tab 下划线高度及隐藏提示文字覆盖标题栏，避免最小化尺寸污染窗口记忆。
 
+### 修复
+
+- **Codex 启动时短暂出现 Windows PowerShell 控制台**：WMI 创建 GUI 进程时传入 `Win32_ProcessStartup.ShowWindow = 0`，在进程创建阶段隐藏控制台；保留 `-WindowStyle Hidden` 与 GUI 启动后的 `FreeConsole()` 作为后续保护。实测 WMI 返回 `0`，启动进程没有可见的 `ConsoleWindowClass`。
+
 ## [1.9.0] - 2026-12-08
 
 ### 新增

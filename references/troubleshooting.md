@@ -21,7 +21,7 @@
 
 **1. PowerShell 变量名不区分大小写。** 脚本里用 `$script:Data` 存**路径**、`$script:doc` 存**数据对象**。若把数据变量写回 `$script:data`，两者是同一个变量，数据对象会被路径覆盖，窗口读不到数据并显示 `0/1`。同理，脚本作用域的 `foreach ($s in ...)` 会污染其他单字母变量（曾把 DPI 缩放变量 `$script:S` 覆盖掉）。**避免用单字母做脚本级变量。**
 
-**2. 进程必须脱离调用方进程树。** AI 工具在命令结束时清理子进程，`Start-Process` / `wscript` 拉起的窗口会被一起杀掉。必须用 `([wmiclass]'Win32_Process').Create()` 创建，让父进程变成 WMI 服务。
+**2. 进程必须脱离调用方进程树，并在创建阶段隐藏控制台。** AI 工具在命令结束时清理子进程，`Start-Process` / `wscript` 拉起的窗口会被一起杀掉。必须用 `([wmiclass]'Win32_Process').Create()` 创建，让父进程变成 WMI 服务；同时传入 `Win32_ProcessStartup.ShowWindow = 0`，否则 `powershell.exe` 可能在解析 `-WindowStyle Hidden` 前短暂显示控制台。当前 WMI 提供程序不接受 `CreateFlags = CREATE_NO_WINDOW`（返回 21），不要依赖该字段。
 
 **3. WinForms 的 z-order 是反的。** `Controls.Add` 后添加的控件处在更底层。进度条的填充条必须在加完底槽后 `BringToFront()`，否则被底槽盖住，看起来像没有进度。
 

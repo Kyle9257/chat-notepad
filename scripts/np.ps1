@@ -239,7 +239,11 @@ try {
         $cmdLine = '"' + $psExe + '" -NoProfile -STA -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $tmpPs1 + '"'
         $created = $false
         try {
-            $r = ([wmiclass]'Win32_Process').Create($cmdLine)
+            # -WindowStyle Hidden 要等 PowerShell 启动并解析参数后才生效，控制台仍可能先闪现。
+            # 把隐藏要求直接交给 WMI 的 CreateProcess 启动参数，从进程创建阶段阻止控制台窗口。
+            $startup = ([wmiclass]'Win32_ProcessStartup').CreateInstance()
+            $startup.ShowWindow = 0
+            $r = ([wmiclass]'Win32_Process').Create($cmdLine, $DataDir, $startup)
             if ($r.ReturnValue -eq 0) { $created = $true }
         } catch { }
         if (-not $created) {
