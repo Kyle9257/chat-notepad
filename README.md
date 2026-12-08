@@ -6,7 +6,7 @@
 ![license](https://img.shields.io/badge/license-MIT-green)
 ![powershell](https://img.shields.io/badge/PowerShell-5.0%2B-5391FE)
 
-![界面截图](assets/screenshot.png)
+![对话记事本 v1.10.0 界面截图](assets/screenshot.png)
 
 一个 WorkBuddy / Claude Code 技能包，外加一个真正的 Windows 桌面悬浮窗。无边框、置顶、可拖动，深色主题，默认 480×680。只做两件事：**任务规划**和**快捷命令**。
 
