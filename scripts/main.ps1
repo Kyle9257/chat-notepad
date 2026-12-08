@@ -3,9 +3,11 @@
 
 $ErrorActionPreference = 'Stop'
 
-Add-Type -AssemblyName System.Windows.Forms
-Add-Type -AssemblyName System.Drawing
-
+# 脱离继承的控制台。
+# 记事本窗口是长驻进程：若它一直挂着调用方（Codex / 终端）的控制台，
+# 该控制台就不会随命令结束而销毁，桌面会留下一个 PowerShell / Windows Terminal 窗口。
+# 窗口本身不需要控制台，这里第一时间释放，并把标准输出改到空设备，
+# 避免后续任何输出撞上已失效的句柄。
 Add-Type @'
 using System;
 using System.Runtime.InteropServices;
@@ -13,8 +15,20 @@ public class NpWin32 {
     [DllImport("user32.dll")] public static extern bool ReleaseCapture();
     [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr hWnd, int Msg, int wParam, int lParam);
     [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+    [DllImport("kernel32.dll")] public static extern bool FreeConsole();
 }
 '@
+
+try {
+    [NpWin32]::FreeConsole() | Out-Null
+    [Console]::SetOut([System.IO.TextWriter]::Null)
+    [Console]::SetError([System.IO.TextWriter]::Null)
+} catch {
+    # 释放失败不影响窗口本体，忽略。
+}
+
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type -AssemblyName System.Drawing
 
 # 右键菜单的深色配色。编译失败不影响窗口本体，降级为系统默认配色。
 $script:menuRenderer = $null

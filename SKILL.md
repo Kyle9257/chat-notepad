@@ -15,7 +15,7 @@ examples_zh:
 examples_en:
   - "Open the conversation notepad"
   - "Pop up a notepad to track these steps"
-version: 1.5.4
+version: 1.5.5
 author: Kyle
 license: MIT
 agent_created: true
@@ -172,6 +172,7 @@ WINDOW: running pid=12345
 ## 平台与限制
 
 - **仅 Windows**（依赖 WinForms 与 WMI）。macOS / Linux 不要尝试启动，直接告知用户不支持。
+- 窗口进程启动后会立刻 `FreeConsole()` 释放调用方的控制台，所以**不会**在桌面留下 PowerShell / Windows Terminal 窗口；调用方是 Codex 或终端时这条尤其重要。
 - 靠 600ms 轮询同步，不是毫秒级实时。
 - 用户正在编辑某条文字或拖动排序时，窗口会暂停接受外部改动，停手后才同步。此时你写入的改动不会丢，只是延后生效。
 - 同一份数据只允许一个窗口。
