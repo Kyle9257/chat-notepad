@@ -5,6 +5,9 @@
     [Parameter(Position = 1)]
     [string]$Arg = '',
 
+    [Parameter(Position = 2)]
+    [string]$Text = '',
+
     [string]$Data = '',
     [string]$Session = '',
     [string]$Title = '',
@@ -62,6 +65,86 @@ $enc0 = New-Object System.Text.UTF8Encoding($false)
 . (Join-Path $PSScriptRoot 'storage.ps1')
 . (Join-Path $PSScriptRoot 'quickstore.ps1')
 . (Join-Path $PSScriptRoot 'ipc.ps1')
+
+# ---------------- 二级待办辅助 ----------------
+# 父项只能是一级项：按 id 精确匹配，或按一级项的显示序号（与 list 输出一致）取。
+function Resolve-ParentStep($d, [string]$key) {
+    foreach ($s in @($d.steps)) {
+        if ($s.id -eq $key) {
+            if ([string]::IsNullOrWhiteSpace([string]$s.parent)) { return $s }
+            return $null
+        }
+    }
+    $n = 0
+    if ([int]::TryParse($key, [ref]$n)) {
+        $top = @($d.steps | Where-Object { [string]::IsNullOrWhiteSpace([string]$_.parent) })
+        if ($n -ge 1 -and $n -le $top.Count) { return $top[$n - 1] }
+    }
+    return $null
+}
+
+# 把若干行文字作为子项插到父项最后一个子项之后，保持「数组顺序 = 显示顺序」。
+function Add-SubSteps($d, [string]$parentKey, [string[]]$lines) {
+    $parent = Resolve-ParentStep $d $parentKey
+    if ($null -eq $parent) { return $null }
+    $arr = @($d.steps)
+    $parentId = [string]$parent.id
+    $pi = -1
+    for ($i = 0; $i -lt $arr.Count; $i++) { if ($arr[$i].id -eq $parentId) { $pi = $i; break } }
+    if ($pi -lt 0) { return $null }
+    $insertAt = $pi + 1
+    while ($insertAt -lt $arr.Count -and [string]$arr[$insertAt].parent -eq $parentId) { $insertAt++ }
+
+    $hasDoing = @($arr | Where-Object { $_.status -eq 'doing' }).Count -gt 0
+    # 子项继承父项分级：父项是核心改动，补的前置工作按同级对待
+    $plv = 1
+    try { $plv = [Math]::Min(4, [Math]::Max(1, [int]$parent.level)) } catch { }
+    $ids = @()
+    $newItems = @()
+    foreach ($line in $lines) {
+        $t = ([string]$line).Trim() -replace '^\d+\s*[-.、]\s*', ''
+        $t = $t.Trim() -replace '^[-*]\s*', ''
+        $t = $t.Trim()
+        if ([string]::IsNullOrWhiteSpace($t)) { continue }
+        $sid = ''
+        do {
+            $sid = [guid]::NewGuid().ToString('N').Substring(0, 6)
+            $taken = @($arr | Where-Object { $_.id -eq $sid }).Count -gt 0 -or
+                     @($newItems | Where-Object { $_.id -eq $sid }).Count -gt 0
+        } while ($taken)
+        if ($hasDoing) { $st = 'todo' } else { $st = 'doing'; $hasDoing = $true }
+        $newItems += [pscustomobject]@{ id = $sid; text = $t; status = $st; parent = $parentId; level = $plv }
+        $ids += $sid
+    }
+    if ($newItems.Count -eq 0) { return [pscustomobject]@{ data = $d; parent = $parent; ids = @(); added = 0 } }
+
+    $out = New-Object System.Collections.ArrayList
+    for ($i = 0; $i -lt $arr.Count; $i++) {
+        if ($i -eq $insertAt) { foreach ($it in $newItems) { [void]$out.Add($it) } }
+        [void]$out.Add($arr[$i])
+    }
+    if ($insertAt -ge $arr.Count) { foreach ($it in $newItems) { [void]$out.Add($it) } }
+    $d.steps = @($out.ToArray())
+    return [pscustomobject]@{ data = $d; parent = $parent; ids = $ids; added = $ids.Count }
+}
+
+# ---------------- 任务分级辅助 ----------------
+# 行首 ! 前缀 = 分级：! 中度(2) !! 核心(3) !!! 重构(4)，缺省 1（一般）
+function Split-LevelPrefix([string]$line) {
+    $t = ([string]$line).Trim()
+    $lv = 1
+    if ($t -match '^(!{1,3})\s*(.+)$') {
+        $lv = $Matches[1].Length + 1
+        $t = $Matches[2].Trim()
+    }
+    $t = $t -replace '^[-*]\s*', ''   # 兼容原有的 Markdown 列表前缀剥离
+    return [pscustomobject]@{ level = $lv; text = $t.Trim() }
+}
+
+# list / GUI 共用的分级标记：2/3/4 级在编号前带 !、!!、!!!，与写入语法呼应
+function Get-LevelMarkText([int]$lv) {
+    switch ($lv) { 2 { '! ' } 3 { '!! ' } 4 { '!!! ' } default { '' } }
+}
 
 # qcmd 是 qcmd-use 的简写：AI 读输出的 TEXT 直接执行，等价于一键下发收藏指令
 if ($Action.ToLower() -eq 'qcmd') { $Action = 'qcmd-use' }
@@ -189,8 +272,13 @@ try {
 
     'list' {
         $d = Get-NotepadData
-        $total = @($d.steps).Count
-        $doneN = @($d.steps | Where-Object { $_.status -eq 'done' }).Count
+        $all = @($d.steps)
+        $top = @($all | Where-Object { [string]::IsNullOrWhiteSpace([string]$_.parent) })
+        $sub = @($all | Where-Object { -not [string]::IsNullOrWhiteSpace([string]$_.parent) })
+        $total = $all.Count
+        $doneN = @($all | Where-Object { $_.status -eq 'done' }).Count
+        $topDone = @($top | Where-Object { $_.status -eq 'done' }).Count
+        $subDone = @($sub | Where-Object { $_.status -eq 'done' }).Count
         if ($Json) {
             $d | Add-Member -NotePropertyName progress -NotePropertyValue "$doneN/$total" -Force -PassThru | ConvertTo-Json -Depth 6
             exit 0
@@ -200,13 +288,22 @@ try {
             Write-Output '(无待办)'
         } else {
             $i = 1
-            foreach ($s in $d.steps) {
+            foreach ($s in $top) {
                 $m = switch ($s.status) { 'done' { '[x]' } 'doing' { '[>]' } default { '[ ]' } }
-                Write-Output ("{0} {1}. {2}  (id:{3})" -f $m, $i, $s.text, $s.id)
+                $mk = Get-LevelMarkText ([int]$s.level)
+                Write-Output ("{0} {1}{2}. {3}  (id:{4})" -f $m, $mk, $i, $s.text, $s.id)
+                $children = @($all | Where-Object { [string]$_.parent -eq $s.id })
+                $j = 1
+                foreach ($c in $children) {
+                    $cm = switch ($c.status) { 'done' { '[x]' } 'doing' { '[>]' } default { '[ ]' } }
+                    $ck = Get-LevelMarkText ([int]$c.level)
+                    Write-Output ("    {0} {1}{2}- {3}  (id:{4})" -f $cm, $ck, $j, $c.text, $c.id)
+                    $j++
+                }
                 $i++
             }
         }
-        Write-Output "PROGRESS: $doneN/$total"
+        Write-Output ("PROGRESS: {0}/{1}  TOP: {2}/{3}  SUB: {4}/{5}" -f $doneN, $total, $topDone, $top.Count, $subDone, $sub.Count)
         if ($d.notes -and $d.notes.Trim()) { Write-Output "NOTES: $($d.notes.Trim())" }
         Write-Output "SESSION: $Session"
         Write-Output "TITLE: $(if ($d.title) { $d.title } else { '(未设定)' })"
@@ -217,13 +314,15 @@ try {
 
     'add' {
         if ([string]::IsNullOrWhiteSpace($Arg)) { Write-Output 'ERROR: missing text'; exit 1 }
+        $p = Split-LevelPrefix $Arg
+        if ([string]::IsNullOrWhiteSpace($p.text)) { Write-Output 'ERROR: missing text'; exit 1 }
         $d = Get-NotepadData
         $hasDoing = @($d.steps | Where-Object { $_.status -eq 'doing' }).Count -gt 0
         $st = if ($hasDoing) { 'todo' } else { 'doing' }
         $sid = [guid]::NewGuid().ToString('N').Substring(0, 6)
-        $d.steps = @($d.steps) + @([pscustomobject]@{ id = $sid; text = $Arg.Trim(); status = $st })
+        $d.steps = @($d.steps) + @([pscustomobject]@{ id = $sid; text = $p.text; status = $st; parent = ''; level = $p.level })
         Save-NotepadData $d
-        Write-Output "ADDED id=$sid status=$st : $($Arg.Trim())"
+        Write-Output "ADDED id=$sid level=$($p.level) status=$st : $($p.text)"
     }
 
     'addmany' {
@@ -231,8 +330,8 @@ try {
         $d = Get-NotepadData
         $hasDoing = @($d.steps | Where-Object { $_.status -eq 'doing' }).Count -gt 0
         foreach ($line in ($Arg -split "`n")) {
-            $t = $line.Trim().TrimStart('-', '*', ' ')
-            if ([string]::IsNullOrWhiteSpace($t)) { continue }
+            $p = Split-LevelPrefix $line
+            if ([string]::IsNullOrWhiteSpace($p.text)) { continue }
             if ($hasDoing) {
                 $st = 'todo'
             } else {
@@ -240,10 +339,73 @@ try {
                 $hasDoing = $true
             }
             $sid = [guid]::NewGuid().ToString('N').Substring(0, 6)
-            $d.steps = @($d.steps) + @([pscustomobject]@{ id = $sid; text = $t; status = $st })
+            $d.steps = @($d.steps) + @([pscustomobject]@{ id = $sid; text = $p.text; status = $st; parent = ''; level = $p.level })
         }
         Save-NotepadData $d
         Write-Output "ADDED_MANY total=$(@($d.steps).Count)"
+    }
+
+    'level' {
+        # 两种传法：`level <id|序号> <1-4>`（级别落在 $Text）或 `level "id 4"` 合写
+        $key = $Arg.Trim()
+        $lvStr = $Text.Trim()
+        if ([string]::IsNullOrWhiteSpace($lvStr) -and $key.Contains(' ')) {
+            $parts = $key -split '\s+', 2
+            $key = $parts[0].Trim()
+            $lvStr = $parts[1].Trim()
+        }
+        if ([string]::IsNullOrWhiteSpace($key) -or [string]::IsNullOrWhiteSpace($lvStr)) {
+            Write-Output 'ERROR: usage: level <id|一级序号> <1-4>'; exit 1
+        }
+        $lv = 0
+        if (-not [int]::TryParse($lvStr, [ref]$lv) -or $lv -lt 1 -or $lv -gt 4) {
+            Write-Output 'ERROR: level must be 1-4'; exit 1
+        }
+        $s = Resolve-Index $key
+        if (-not $s) { Write-Output "NOT_FOUND: $key"; exit 1 }
+        $d = Get-NotepadData
+        foreach ($x in $d.steps) { if ($x.id -eq $s.id) { $x.level = $lv } }
+        Save-NotepadData $d
+        Write-Output "LEVEL_SET: L$lv : $($s.text)"
+    }
+
+    'sub' {
+        $parentKey = $Arg.Trim()
+        $body = $Text
+        if ([string]::IsNullOrWhiteSpace($body) -and $parentKey.Contains("`n")) {
+            $parts = $parentKey -split "`n", 2
+            $parentKey = $parts[0].Trim()
+            $body = $parts[1]
+        }
+        if ([string]::IsNullOrWhiteSpace($parentKey) -or [string]::IsNullOrWhiteSpace($body)) {
+            Write-Output 'ERROR: usage: sub <父id|一级序号> <文本>'; exit 1
+        }
+        $d = Get-NotepadData
+        $r = Add-SubSteps $d $parentKey @($body)
+        if ($null -eq $r) { Write-Output 'PARENT_NOT_FOUND (父项必须是已存在的一级项)'; exit 1 }
+        if ($r.added -eq 0) { Write-Output 'ERROR: empty text'; exit 1 }
+        Save-NotepadData $r.data
+        $first = @($r.data.steps | Where-Object { $_.id -eq @($r.ids)[0] })[0]
+        Write-Output ("ADDED_SUB parent={0} id={1} status={2} : {3}" -f $r.parent.id, $first.id, $first.status, $first.text)
+    }
+
+    'submany' {
+        $parentKey = $Arg.Trim()
+        $body = $Text
+        if ([string]::IsNullOrWhiteSpace($body) -and $parentKey.Contains("`n")) {
+            $parts = $parentKey -split "`n", 2
+            $parentKey = $parts[0].Trim()
+            $body = $parts[1]
+        }
+        if ([string]::IsNullOrWhiteSpace($parentKey) -or [string]::IsNullOrWhiteSpace($body)) {
+            Write-Output 'ERROR: usage: submany <父id|一级序号> <多行文本>'; exit 1
+        }
+        $d = Get-NotepadData
+        $r = Add-SubSteps $d $parentKey ($body -split "`n")
+        if ($null -eq $r) { Write-Output 'PARENT_NOT_FOUND (父项必须是已存在的一级项)'; exit 1 }
+        if ($r.added -eq 0) { Write-Output 'ERROR: empty text'; exit 1 }
+        Save-NotepadData $r.data
+        Write-Output ("ADDED_MANY_SUB parent={0} added={1} ids={2}" -f $r.parent.id, $r.added, ($r.ids -join ','))
     }
 
     'goal' {
@@ -294,9 +456,13 @@ try {
     'rm' { $s = Resolve-Index $Arg
         if (-not $s) { Write-Output "NOT_FOUND: $Arg"; exit 1 }
         $d = Get-NotepadData
-        $d.steps = @($d.steps | Where-Object { $_.id -ne $s.id })
+        $drop = @([string]$s.id)
+        if ([string]::IsNullOrWhiteSpace([string]$s.parent)) {
+            $drop += @($d.steps | Where-Object { [string]$_.parent -eq $s.id } | ForEach-Object { [string]$_.id })
+        }
+        $d.steps = @($d.steps | Where-Object { $drop -notcontains $_.id })
         Save-NotepadData $d
-        Write-Output "REMOVED: $($s.text)"
+        Write-Output "REMOVED: $($s.text) DROPPED=$($drop.Count)"
     }
 
     'clear' {
@@ -306,7 +472,17 @@ try {
 
     'clear-done' {
         $d = Get-NotepadData
-        $d.steps = @($d.steps | Where-Object { $_.status -ne 'done' })
+        $removedParents = @()
+        foreach ($s in $d.steps) {
+            if ([string]::IsNullOrWhiteSpace([string]$s.parent) -and $s.status -eq 'done') { $removedParents += [string]$s.id }
+        }
+        $keep = @()
+        foreach ($s in $d.steps) {
+            if ($s.status -eq 'done') { continue }
+            if (-not [string]::IsNullOrWhiteSpace([string]$s.parent) -and $removedParents -contains [string]$s.parent) { continue }
+            $keep += $s
+        }
+        $d.steps = $keep
         Save-NotepadData $d
         Write-Output 'DONE_ITEMS_CLEARED'
     }
@@ -433,7 +609,7 @@ try {
     }
 
     default {
-        Write-Output 'USAGE: np.ps1 <open|list|add|addmany|goal|note|title|do|done|todo|rm|clear|clear-done|qcmd-list|qcmd-add|qcmd-rm|qcmd-use|qcmd|qcmd-paste|tab|windows|close|closeall> [arg] [-Title text] [-Data path] [-Json]'
+        Write-Output 'USAGE: np.ps1 <open|list|add|addmany|sub|submany|level|goal|note|title|do|done|todo|rm|clear|clear-done|qcmd-list|qcmd-add|qcmd-rm|qcmd-use|qcmd|qcmd-paste|tab|windows|close|closeall> [arg] [text] [-Title text] [-Data path] [-Json]'
         exit 1
     }
 }

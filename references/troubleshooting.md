@@ -104,6 +104,8 @@ $om.Invoke($script:list, [object[]]@($mea))
 
 **36. 自动粘贴只让 UIA 负责聚焦，输入必须走 Ctrl+V。** WorkBuddy 是 Electron，`ValuePattern.SetValue` 只改 DOM 值、React 状态收不到，按回车发不出内容。进程名是 `WorkBuddy-app`（有多个实例，取 `MainWindowHandle` 非空的那个），先 `ShowWindow(SW_RESTORE)` + `SetForegroundWindow`，再用 UIA 找 `ControlType.Edit` 聚焦，最后 `SendKeys.SendWait('^v')`。找不到 Edit 控件时保留原有焦点直接 Ctrl+V；任何失败都把文本留在剪贴板，界面提示手动粘贴。
 
+**37. `$pid` 是 PowerShell 只读自动变量，不能拿来存父项 id。** 在 `Add-SubSteps` 里写 `$pid = $parent.id` 会直接抛「无法覆盖变量 PID」。用 `$parentId` 这类名字。同类保留名还有 `$input` / `$args` / `$host` / `$error`。
+
 ## 校验脚本改动
 
 改完 `.ps1` 先做语法检查，不要直接跑：
@@ -114,6 +116,6 @@ $errs = $null; $tk = $null
 if ($errs.Count -gt 0) { $errs | ForEach-Object { "L$($_.Extent.StartLineNumber): $($_.Message)" } } else { "SYNTAX OK" }
 ```
 
-改完要验证这几件事：窗口能打开（进程存活、`%TEMP%\wbnotepad-err.log` 里只有 `BOOT` / `EXIT normally`）、`list` 能读到已有条目、圆点能改状态、`.pos` 写完是六段。
+改完要验证这几件事：窗口能打开（进程存活、`%TEMP%\wbnotepad-err.log` 里只有 `BOOT` / `EXIT normally`）、`list` 能读到已有条目、圆点能改状态、`.pos` 写完是六段。有二级待办时还要验：`sub` / `submany` 插在父项之后、`do <子项id>` 会把父项 doing 降级、一级不能拖进二级、删父项级联删子项。
 
 `.pos`、`.pid`、`.close` 都在数据文件同目录，排查完记得别提交进仓库。

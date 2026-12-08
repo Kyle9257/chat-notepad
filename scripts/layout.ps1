@@ -43,7 +43,15 @@ function Set-BarLayout {
     $badgeX = $foldX - $badgeW - (S 8)
     $tagW   = S 40
     $tagX   = $badgeX - $tagW - (S 6)
+    # 技能图标占标题栏左侧，标题随之右移；图标缺失时标题回到原位
+    # 透明底字迹拉宽后约 1.86:1，Zoom 模式下高度撑满标题栏
+    $iconS = S 34
+    $iconW = (S 34) + (S 29)
     $titleX = S 14
+    if ($script:picIcon -and $script:picIcon.Image) {
+        $script:picIcon.SetBounds((S 10), (S 3), $iconW, $iconS)
+        $titleX = (S 10) + $iconW + (S 8)
+    }
     $titleW = $tagX - $titleX - (S 6)
     if ($titleW -lt (S 60)) { $titleW = S 60 }
 
@@ -174,7 +182,14 @@ function Sync-Progress {
         $doneN = @($script:doc.steps | Where-Object { $_.status -eq 'done' }).Count
         $pct = [double]$doneN / [double]$total
     }
-    $pbarFg.Width = [int]($script:pbarW * $pct)
+    $script:pbarTarget = [int]($script:pbarW * $pct)
+    if ($script:pbarShown -lt 0) {
+        # 首次渲染直接落位，不播动画
+        $script:pbarShown = $script:pbarTarget
+        $pbarFg.Width = $script:pbarTarget
+    } elseif ($script:pbarShown -ne $script:pbarTarget) {
+        Ensure-Anim
+    }
 }
 
 # 折叠 /  Tab 切换都走这里：list 与滚动条两页共用，始终随窗口主体显隐。
@@ -267,6 +282,7 @@ function Set-Zoom([double]$target) {
     $lblQHint.Font = $script:fSmall
     $txtQNew.Font = $script:fBody
     $btnQAdd.Font = $script:fSym
+    if ($null -ne $script:bannerLbl) { $script:bannerLbl.Font = $script:fSmall }
     if ($null -ne $script:cmsQ) { $script:cmsQ.Font = $script:fSmall }
 
     Apply-Layout

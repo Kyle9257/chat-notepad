@@ -50,16 +50,28 @@ function Get-NotepadData {
         if ($null -ne $o.goal)  { $d.goal  = [string]$o.goal }
         if ($null -ne $o.notes) { $d.notes = [string]$o.notes }
         $arr = @()
+        $topIds = @{}
+        $seenIds = @{}
         foreach ($s in @($o.steps)) {
             if ($null -eq $s) { continue }
             if ([string]::IsNullOrWhiteSpace([string]$s.text)) { continue }
             $st = [string]$s.status
             if ($st -notin @('todo', 'doing', 'done')) { $st = 'todo' }
-            $sid = [string]$s.id
-            if ([string]::IsNullOrWhiteSpace($sid)) {
-                $sid = [guid]::NewGuid().ToString('N').Substring(0, 6)
+            $rawId = [string]$s.id
+            $sid = $rawId
+            if ([string]::IsNullOrWhiteSpace($sid) -or $seenIds.ContainsKey($sid)) {
+                do { $sid = [guid]::NewGuid().ToString('N').Substring(0, 6) }
+                while ($seenIds.ContainsKey($sid))
             }
-            $arr += [pscustomobject]@{ id = $sid; text = [string]$s.text; status = $st }
+            $seenIds[$sid] = $true
+            # parent 为空 = 一级；非空必须指向前面出现过的一级 id，否则降为一级，避免孤儿和三级嵌套
+            $par = ([string]$s.parent).Trim()
+            if ($par -ne '' -and ($par -eq $rawId -or -not $topIds.ContainsKey($par))) { $par = '' }
+            # 任务分级 1-4：缺省 / 越界 / 非法都归一化为 1，老数据天然兼容
+            $lv = 1
+            try { $lv = [Math]::Min(4, [Math]::Max(1, [int]$s.level)) } catch { }
+            $arr += [pscustomobject]@{ id = $sid; text = [string]$s.text; status = $st; parent = $par; level = $lv }
+            if ($par -eq '') { $topIds[$sid] = $true }
         }
         $d.steps = $arr
     } catch { }
@@ -71,7 +83,7 @@ function Get-DataHash($d) {
     try {
         $steps = @($d.steps | ForEach-Object {
             [pscustomobject]@{
-                id = [string]$_.id; text = [string]$_.text; status = [string]$_.status
+                id = [string]$_.id; text = [string]$_.text; status = [string]$_.status; parent = [string]$_.parent; level = [int]$_.level
             }
         })
         $canonical = [pscustomobject]@{
@@ -104,10 +116,12 @@ function Save-NotepadData($d) {
 function Resolve-Index([string]$key) {
     $d = Get-NotepadData
     if (@($d.steps).Count -eq 0) { return $null }
+    # id 命中任意层级；数字序号只认一级项的显示序号，与 list 输出保持一致
     foreach ($s in $d.steps) { if ($s.id -eq $key) { return $s } }
     $n = 0
     if ([int]::TryParse($key, [ref]$n)) {
-        if ($n -ge 1 -and $n -le @($d.steps).Count) { return $d.steps[$n - 1] }
+        $top = @($d.steps | Where-Object { [string]::IsNullOrWhiteSpace([string]$_.parent) })
+        if ($n -ge 1 -and $n -le $top.Count) { return $top[$n - 1] }
     }
     return $null
 }

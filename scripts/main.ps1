@@ -40,7 +40,7 @@ public class NpMenuColors : ProfessionalColorTable {
     static readonly Color Bg = ColorTranslator.FromHtml("#2B2F35");
     public override Color ToolStripDropDownBackground { get { return Bg; } }
     public override Color MenuItemSelected { get { return ColorTranslator.FromHtml("#3A4048"); } }
-    public override Color MenuItemBorder { get { return ColorTranslator.FromHtml("#4C9AFF"); } }
+    public override Color MenuItemBorder { get { return ColorTranslator.FromHtml("#F59E0B"); } }
     public override Color ImageMarginGradientBegin { get { return Bg; } }
     public override Color ImageMarginGradientMiddle { get { return Bg; } }
     public override Color ImageMarginGradientEnd { get { return Bg; } }
@@ -202,6 +202,43 @@ $lblTitle.AutoSize = $false
 $lblTitle.AutoEllipsis = $true
 $bar.Controls.Add($lblTitle)
 
+# 技能图标：标题栏左侧小图 + 窗体图标（无边框窗体的 Icon 只在 Alt+Tab 等处生效）
+# 标题栏用透明底裁边版（icon-titlebar.png），字迹更满；缺文件回退到 icon.png
+$picIcon = New-Object System.Windows.Forms.PictureBox
+$picIcon.SizeMode = 'Zoom'
+$picIcon.BackColor = Cl $Pal.Bg2
+try {
+    $root = Split-Path -Parent $PSScriptRoot
+    $tbPath = Join-Path $root 'icon-titlebar.png'
+    $iconPath = Join-Path $root 'icon.png'
+    $iconLog = Join-Path $env:TEMP 'wbnotepad-err.log'
+    $usePath = if (Test-Path $tbPath) { $tbPath } else { $iconPath }
+    if (Test-Path $usePath) {
+        # FromFile 会锁住文件直到进程退出，改用字节流副本，同步更新不再被占用
+        $bytes = [System.IO.File]::ReadAllBytes($usePath)
+        $ms = New-Object System.IO.MemoryStream(,$bytes)
+        $script:iconImg = [System.Drawing.Image]::FromStream($ms)
+        $picIcon.Image = $script:iconImg
+        if (Test-Path $iconPath) {
+            $fb = [System.IO.File]::ReadAllBytes($iconPath)
+            $fms = New-Object System.IO.MemoryStream(,$fb)
+            $fullImg = [System.Drawing.Image]::FromStream($fms)
+            $form.Icon = [System.Drawing.Icon]::FromHandle($fullImg.GetHicon())
+            $fullImg.Dispose()
+        }
+        ("[{0}] ICON-LOADED path={1} size={2}x{3}" -f (Get-Date -Format 's'), $usePath, $script:iconImg.Width, $script:iconImg.Height) |
+            Out-File -FilePath $iconLog -Encoding UTF8 -Append
+    } else {
+        ("[{0}] ICON-MISSING path={1}" -f (Get-Date -Format 's'), $iconPath) |
+            Out-File -FilePath $iconLog -Encoding UTF8 -Append
+    }
+} catch {
+    ("[{0}] ICON-ERROR {1}" -f (Get-Date -Format 's'), $_.Exception.Message) |
+        Out-File -FilePath (Join-Path $env:TEMP 'wbnotepad-err.log') -Encoding UTF8 -Append
+}
+$bar.Controls.Add($picIcon)
+$script:picIcon = $picIcon
+
 # 归属短码：多窗口并存时靠它 + 颜色区分是哪个对话的窗口
 $lblTag = New-Object System.Windows.Forms.Label
 $lblTag.Text = ''
@@ -251,6 +288,7 @@ Enable-Drag $bar
 Enable-Drag $lblTitle
 Enable-Drag $lblTag
 Enable-Drag $lblBadge
+Enable-Drag $picIcon
 
 # ---------------- 顶部 Tab ----------------
 [void](New-TabStrip $form)
@@ -322,6 +360,24 @@ $script:dragLine = New-Object System.Windows.Forms.Panel
 $script:dragLine.BackColor = Cl $Pal.Accent
 $script:dragLine.Visible = $false
 $content.Controls.Add($script:dragLine)
+
+# 内容面板开双缓冲，行呼吸 / 闪光改色时不闪
+Enable-DoubleBuffer $content
+
+# 完成提示横幅：压在 list 视口顶层，2 秒自动淡出
+$banner = New-Object System.Windows.Forms.Panel
+$banner.Visible = $false
+$bannerLbl = New-Object System.Windows.Forms.Label
+$bannerLbl.AutoSize = $false
+$bannerLbl.AutoEllipsis = $true
+$bannerLbl.TextAlign = 'MiddleLeft'
+$bannerLbl.Font = $script:fSmall
+$bannerLbl.ForeColor = Cl $Pal.Done
+$bannerLbl.BackColor = [System.Drawing.Color]::Transparent
+$banner.Controls.Add($bannerLbl)
+$list.Controls.Add($banner)
+$script:banner = $banner
+$script:bannerLbl = $bannerLbl
 
 # 内联编辑框（只有正在编辑某一条时才显示，跟着滚动）
 $txtEdit = New-Object System.Windows.Forms.TextBox
@@ -485,6 +541,7 @@ $script:lastRow = $null
 $script:renderAllCount = 0
 $script:renderRowCount = 0
 $script:renderPending = $false
+$script:pbarTarget = 0
 
 $cmsRow = New-DarkMenu (New-Object System.Windows.Forms.ContextMenuStrip)
 $miDone    = New-MenuItem '标记完成'
@@ -612,6 +669,7 @@ $txtEdit.Add_Leave({
 # 点列表空白、标题栏、底部按钮等非行区域也要退出编辑
 foreach ($c in @($bar, $lblTitle, $lblTag, $lblBadge, $lblGoal, $list, $content, $txtNew, $txtNote,
                  $btnAdd, $btnCopy, $btnClear, $btnReset, $pbarBg,
+                 $script:banner, $script:bannerLbl,
                  $script:tabStrip, $script:tabPlan, $script:tabQuick,
                  $lblQSec, $lblQHint, $txtQNew, $btnQAdd)) {
     if ($null -ne $c) { $c.Add_MouseDown({ Stop-ActiveEdit }) }
@@ -662,6 +720,12 @@ $script:renderTimer.Add_Tick({
     if (-not $script:collapsed) { RenderAll }
 })
 
+# 动效定时器：约 30fps。只在有活动动效（呼吸 / 闪光 / 横幅 / 进度过渡）时运行，
+# 没事干时 Update-Anim 会自己停掉，空闲零开销
+$script:animTimer = New-Object System.Windows.Forms.Timer
+$script:animTimer.Interval = 33
+$script:animTimer.Add_Tick({ Update-Anim })
+
 $form.Add_Resize({
     if ($script:suppressResize -or $script:collapsed) { return }
     if ($form.Width -eq $script:W -and $form.Height -eq $script:H) { return }
@@ -690,6 +754,7 @@ $form.Add_FormClosing({
     if ($script:timer) { $script:timer.Stop() }
     if ($script:renderTimer) { $script:renderTimer.Stop() }
     if ($script:qHintTimer) { $script:qHintTimer.Stop() }
+    if ($script:animTimer) { $script:animTimer.Stop() }
     Remove-Item -LiteralPath $script:pidFile -Force -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath $script:closeFlag -Force -ErrorAction SilentlyContinue
     # 退出时撤掉自己的窗口登记（用户直接点 × 的情况也要撤），别处枚举才不会看到幽灵窗口
