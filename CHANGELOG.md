@@ -4,6 +4,10 @@
 
 ## [Unreleased]
 
+### Python + QML 迁移
+
+- 新增 Python JSON 数据模型和原子存储基础，覆盖会话任务、快捷命令、窗口登记和 UI 状态，并以标准库 `unittest` 验证 PowerShell 数据格式兼容性。
+
 ### 修复
 
 - 新增标准 Marketplace 清单与 OpenAI Skill 展示元数据，修正两份 Plugin 清单的 `defaultPrompt` 类型。
