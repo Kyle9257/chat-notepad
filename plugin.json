@@ -15,21 +15,23 @@
     "task-tracking",
     "notepad",
     "windows",
-    "winforms"
+    "python",
+    "pyside6",
+    "qml"
   ],
   "extensions": {
     "com.openai": {
       "requires_local_executor": true,
       "interface": {
         "displayName": "Conversation Notepad",
-        "shortDescription": "Track tasks in a desktop window",
-        "longDescription": "Conversation Notepad opens an always-on-top Windows companion for the current Codex conversation. Codex and the user can update goals, task status, progress, notes, and reusable commands while keeping each conversation isolated. It requires the Windows desktop executor because the interface runs locally with PowerShell and WinForms.",
+        "shortDescription": "Track tasks in a Python and Qt Quick window",
+        "longDescription": "Conversation Notepad opens an always-on-top Windows companion for the current Codex conversation. Track a goal, checklist, completion progress, and notes in a Python, PySide6, and Qt Quick/QML desktop window. The existing JSON format keeps conversation data isolated.",
         "developerName": "Kyle",
         "category": "Productivity",
         "capabilities": [
           "Track task plans",
           "Update checklist progress",
-          "Store reusable commands"
+          "Keep conversation notes"
         ],
         "websiteURL": "https://github.com/Kyle9257/chat-notepad",
         "supportURL": "https://github.com/Kyle9257/chat-notepad/issues",

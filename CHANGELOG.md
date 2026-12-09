@@ -7,6 +7,9 @@
 ### Python + QML 迁移
 
 - 新增 Python JSON 数据模型和原子存储基础，覆盖会话任务、快捷命令、窗口登记和 UI 状态，并以标准库 `unittest` 验证 PowerShell 数据格式兼容性。
+- 新增 Python CLI 与任务服务，支持目标、待办、状态、速记和进度查询；新增 PySide6 Essentials `QAbstractListModel` 与 Qt Quick/QML 置顶窗口。
+- 增加 `chat-notepad` 与 `python -m chat_notepad` 入口，保留 PowerShell JSON 数据格式兼容，并把 QML 界面加入 wheel。
+- 将迁移版截图更新为 QML 界面预览；最终用户免配置运行时和剩余命令迁移仍待完成。
 
 ### 修复
 
@@ -18,7 +21,7 @@
 
 ### 规划
 
-- 记录 C# WinForms 原生界面的分阶段迁移方案，目标是让界面进程完全脱离 PowerShell，同时保持现有 JSON 协议和命令兼容。
+- 完成快捷命令、二级待办、窗口登记等迁移，并制作包含 Python 与 Qt 运行时的 Windows 插件包。
 
 ## [2.0.0] - 2026-12-08
 

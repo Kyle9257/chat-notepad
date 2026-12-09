@@ -9,13 +9,24 @@ metadata:
 
 # 对话记事本
 
-## v2.0.0 界面
+当前迁移分支使用 **Python + PySide6 + Qt Quick/QML** 实现桌面窗口。新入口为 `chat-notepad` 命令；`scripts/np.ps1` 是旧版兼容实现，迁移期间保留，不作为新界面启动入口。
+
+迁移版目前是源码预览，完整插件分发包和独立 Python 运行时尚未完成。开发环境先在仓库根目录执行 `python -m venv .venv` 和 `.venv\Scripts\python -m pip install -e .`，之后通过 `.venv\Scripts\chat-notepad` 调用；旧版完整命令表暂时只适用于 `np.ps1`。
+
+```text
+.venv\Scripts\chat-notepad open --title "当前对话主题"
+.venv\Scripts\chat-notepad goal "本轮任务目标"
+.venv\Scripts\chat-notepad add "!! 核心任务"
+.venv\Scripts\chat-notepad list
+```
+
+## v2.0.0 旧版界面参考
 
 顶部标题栏显示透明图标、版本及最小化 / 最大化还原 / 关闭按钮；图标按自身宽高比撑满首行，首行高度随图标走。下方显示左侧交通灯与当前主题，进度与会话短码靠右贴在主题同一行。左侧灯架采用连续圆弧连接，无右侧灯架。当前进行项决定整窗主题：L1 绿、L2 黄、L3 红；L4 保留紫色主题并点亮红灯，无进行项回到绿色。完成勾保持绿色。最小化后可从任务栏恢复，按 Esc 可折叠或展开窗口。
 
 ## 它是什么
 
-一个**独立的 Windows 桌面悬浮窗**（PowerShell + WinForms，无边框、置顶、可拖动、可折叠、可拉伸调大小、DPI 自适应、可选字号缩放；逻辑基准 480×680，默认 Zoom 1.2 时实际为 576×816，深色自绘滚动条）。它与当前对话通过一份 JSON 文件双向同步：AI 改文件 → 窗口 600ms 内刷新；用户在窗口里勾选 / 改文字 / 拖动排序 / 写速记 → 文件立刻更新 → AI 下次读取就能看到。
+迁移版桌面悬浮窗使用 **Python + PySide6 + Qt Quick/QML**，任务列表通过 `QAbstractListModel` 提供给 QML，命令端和窗口共享现有 JSON 数据格式。目前支持目标、顶层待办、状态切换、删除和速记；快捷命令、二级待办、拖放排序及独立运行时仍在迁移中。旧版 PowerShell + WinForms 界面仅作为兼容参考。
 
 **每个对话一个独立窗口**：数据文件按对话隔离，标题取对话主题，窗口右上角还有一枚归属短码（如 `#a1b2`）和对应颜色。同时开几个对话就有几个记事本，各写各的，不会串。
 
@@ -52,11 +63,25 @@ metadata:
 6. **只关自己的窗口**。`close` 只影响当前对话，不要用 `closeall` 去清别的对话（那是用户明确要求时才用的）。
 7. 任务结束或用户说"关掉"时，执行 `close`。
 
-## 快速开始
+## 迁移版快速开始
+
+源码开发时，在仓库根目录安装依赖：
+
+```powershell
+python -m pip install -e .
+chat-notepad open --title "当前对话主题"
+chat-notepad goal "本轮任务目标"
+chat-notepad addmany "!! 先完成核心实现`n验证界面"
+chat-notepad list
+```
+
+迁移版 CLI 支持 `open`、`close`、`list`、`goal`、`title`、`add`、`addmany`、`sub`、`submany`、`level`、`do`、`done`、`todo`、`rm`、`clear-done`、`note` 和 `clear`。面向最终用户的免配置 Windows 安装包尚未生成。
+
+## 旧版 PowerShell 快速开始（兼容参考）
 
 三步，缺一不可。
 
-**第一步，定位脚本。** 唯一入口是本 Skill 目录下的 `scripts/np.ps1`。Codex 会在可用技能列表里给出当前 `SKILL.md` 的绝对路径；取它的父目录作为 `$skillDir`：
+**第一步，定位脚本。** 旧版兼容入口是本 Skill 目录下的 `scripts/np.ps1`。Codex 会在可用技能列表里给出当前 `SKILL.md` 的绝对路径；取它的父目录作为 `$skillDir`：
 
 ```powershell
 $skillDir = Split-Path -Parent '<Codex 提供的 chat-notepad/SKILL.md 绝对路径>'
@@ -202,7 +227,7 @@ WINDOW: running pid=12345
 
 ## 平台与限制
 
-- **仅 Windows**（依赖 WinForms 与 WMI）。macOS / Linux 不要尝试启动，直接告知用户不支持。
+- **仅 Windows**。迁移版窗口运行于本机 Qt Quick 桌面环境；macOS / Linux 当前不支持。
 - WMI 创建窗口进程时通过 `Win32_ProcessStartup.ShowWindow = 0` 从源头隐藏控制台，并保留 `-WindowStyle Hidden` 与启动后的 `FreeConsole()` 作为保护，所以不会在桌面留下或闪现 PowerShell / Windows Terminal 窗口。
 - 靠 600ms 轮询同步，不是毫秒级实时。
 - 用户正在编辑某条文字或拖动排序时，窗口会暂停接受外部改动，停手后才同步。此时你写入的改动不会丢，只是延后生效。

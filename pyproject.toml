@@ -5,9 +5,15 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "chat-notepad"
 version = "2.0.0"
-description = "Python domain and persistence layer for Conversation Notepad"
+description = "Python and Qt Quick desktop companion for Codex conversations"
 requires-python = ">=3.10"
-dependencies = []
+dependencies = ["PySide6-Essentials>=6.7,<7"]
+
+[project.scripts]
+chat-notepad = "chat_notepad.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+chat_notepad = ["qml/*.qml"]

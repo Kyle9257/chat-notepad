@@ -4,11 +4,24 @@
 
 ![platform](https://img.shields.io/badge/platform-Windows-blue)
 ![license](https://img.shields.io/badge/license-MIT-green)
-![powershell](https://img.shields.io/badge/PowerShell-5.0%2B-5391FE)
+![python](https://img.shields.io/badge/Python-3.10%2B-3776AB)
+![qt](https://img.shields.io/badge/PySide6-Qt%20Quick-41CD52)
 
-![对话记事本 v2.0.0 界面截图](assets/screenshot.png)
+![对话记事本 Python + QML 迁移版界面预览](assets/screenshot.png)
 
-一个面向 Codex 的 Windows 插件。插件内置 `chat-notepad` Skill 和 WinForms 桌面悬浮窗：Skill 负责判断何时开启及如何同步进度，当前 PowerShell 托管的界面负责窗口、状态、持久化与多会话隔离。无边框、置顶、可拖动，深色主题；逻辑基准为 480×680，默认 Zoom 1.2 时实际为 576×816。
+一个面向 Codex 的 Windows 插件，包含 `chat-notepad` Skill 与桌面悬浮窗。Python 负责命令、任务状态与 JSON 持久化；PySide6 + Qt Quick/QML 负责原生窗口和交互。当前 Python/QML 迁移分支正在逐步替换旧 PowerShell + WinForms 实现，迁移状态见 [Python/QML 迁移记录](docs/python-qml-migration.md)。
+
+迁移分支目前提供源码预览。开发环境可在仓库根目录创建虚拟环境并安装：
+
+```powershell
+python -m venv .venv
+.venv\Scripts\python -m pip install -e .
+.venv\Scripts\chat-notepad open --title "当前对话主题"
+```
+
+面向最终用户的独立 Windows 运行时与插件安装包仍在迁移计划中。
+
+> 下方较早的功能说明记录的是 PowerShell + WinForms 版行为。当前迁移版已实现目标、顶层待办、进度、状态切换和速记，其他旧版能力正在逐项移植。
 
 ## 功能一：任务规划
 

@@ -1,0 +1,115 @@
+"""Command line entry point for the desktop plugin."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+from pathlib import Path
+import sys
+
+from .service import NotepadService, session_data_path
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(prog="chat-notepad")
+    parser.add_argument("action", nargs="?", default="open")
+    parser.add_argument("arg", nargs="*")
+    parser.add_argument("--data", type=Path)
+    parser.add_argument("--session", default=os.getenv("CODEX_THREAD_ID") or os.getenv("CODEX_SESSION_ID", ""))
+    parser.add_argument("--title", default="")
+    parser.add_argument("--json", action="store_true")
+    args = parser.parse_args()
+    path = args.data or session_data_path(Path.cwd(), args.session)
+    service = NotepadService(path, args.session)
+    action = args.action.lower()
+    value = " ".join(args.arg)
+    try:
+        if action == "gui":
+            from .app import run_gui
+            return run_gui(path, args.session)
+        if action == "open":
+            result = service.launch(args.title)
+            if result is None:
+                print("OPEN_TRIGGERED")
+            else:
+                pid, already_running = result
+                state = "ALREADY_RUNNING" if already_running else "OPENED"
+                print(f"{state} pid={pid}" if pid else "OPEN_TRIGGERED")
+        elif action == "list":
+            data = service.read()
+            done = sum(task.status == "done" for task in data.steps)
+            if args.json:
+                result = data.to_dict()
+                result["progress"] = f"{done}/{len(data.steps)}"
+                print(json.dumps(result, ensure_ascii=False, indent=2))
+            else:
+                print(f"GOAL: {data.goal or '(未设定)'}")
+                top_tasks = [task for task in data.steps if not task.parent]
+                for index, task in enumerate(top_tasks, 1):
+                    mark = {"done": "[x]", "doing": "[>]", "todo": "[ ]"}[task.status]
+                    print(f"{mark} {index}. {task.text} (id:{task.id})")
+                    for child_index, child in enumerate((item for item in data.steps if item.parent == task.id), 1):
+                        child_mark = {"done": "[x]", "doing": "[>]", "todo": "[ ]"}[child.status]
+                        print(f"    {child_mark} {child_index}- {child.text} (id:{child.id})")
+                print(f"PROGRESS: {done}/{len(data.steps)}")
+                if data.notes.strip():
+                    print(f"NOTES: {data.notes.strip()}")
+                print(f"SESSION: {data.session}")
+                print(f"TITLE: {data.title or '(未设定)'}")
+                print(f"DATA: {path}")
+        elif action == "goal":
+            data = service.read(); data.goal = value; service.update(data)
+            print(f"GOAL_SET: {data.goal}")
+        elif action in {"note", "notes"}:
+            data = service.read()
+            data.notes = data.notes.rstrip() + "\n" + value[1:].strip() if value.startswith("+") else value
+            service.update(data); print("NOTES_UPDATED")
+        elif action == "add":
+            task = service.add(value); print(f"ADDED id={task.id} level={task.level} status={task.status} : {task.text}")
+        elif action == "addmany":
+            count = service.add_many("\n".join(args.arg).splitlines()); print(f"ADDED_MANY total={count}")
+        elif action in {"sub", "submany"}:
+            if len(args.arg) < 2:
+                raise ValueError(f"usage: {action} <parent-id|number> <text>")
+            tasks = service.add_subtasks(args.arg[0], " ".join(args.arg[1:]).splitlines())
+            if action == "sub":
+                if not tasks:
+                    raise ValueError("empty text")
+                print(f"ADDED_SUB id={tasks[0].id} status={tasks[0].status} : {tasks[0].text}")
+            else:
+                print(f"ADDED_MANY_SUB added={len(tasks)} ids={','.join(task.id for task in tasks)}")
+        elif action == "level":
+            if len(args.arg) != 2:
+                raise ValueError("usage: level <id|number> <1-4>")
+            task = service.set_level(args.arg[0], int(args.arg[1]))
+            print(f"LEVEL_SET: L{task.level} : {task.text}")
+        elif action == "title":
+            service.set_title(value)
+            print(f"TITLE_SET: {value}")
+        elif action in {"do", "done", "todo"}:
+            task = service.set_status(value, {"do": "doing", "done": "done", "todo": "todo"}[action])
+            print(f"{action.upper()}: {task.text}")
+        elif action == "rm":
+            task = service.remove(value)
+            print(f"REMOVED: {task.text}")
+        elif action == "clear-done":
+            print(f"CLEARED_DONE: {service.clear_done()}")
+        elif action == "clear":
+            service.clear(); print("CLEARED")
+        elif action == "close":
+            if service.request_close():
+                print("CLOSE_REQUESTED")
+            else:
+                print("WINDOW_NOT_RUNNING")
+        else:
+            print(f"ERROR: unsupported command: {action}", file=sys.stderr)
+            return 2
+    except (KeyError, ValueError) as error:
+        print(f"ERROR: {error}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

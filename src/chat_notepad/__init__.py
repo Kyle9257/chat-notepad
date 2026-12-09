@@ -1,4 +1,4 @@
-"""Python domain and persistence layer for Conversation Notepad."""
+"""Python and Qt Quick application for Conversation Notepad."""
 
 from .models import NotepadData, QuickCommand, QuickCommandData, Task, UiState, WindowRecord
 
