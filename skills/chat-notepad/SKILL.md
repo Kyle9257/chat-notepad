@@ -26,7 +26,7 @@ metadata:
 
 ## 它是什么
 
-迁移版桌面悬浮窗使用 **Python + PySide6 + Qt Quick/QML**，任务列表通过 `QAbstractListModel` 提供给 QML，命令端和窗口共享现有 JSON 数据格式。目前支持目标、顶层待办、状态切换、删除和速记；快捷命令、二级待办、拖放排序及独立运行时仍在迁移中。旧版 PowerShell + WinForms 界面仅作为兼容参考。
+迁移版桌面悬浮窗使用 **Python + PySide6 + Qt Quick/QML**，任务列表通过 `QAbstractListModel` 提供给 QML，命令端和窗口共享现有 JSON 数据格式。目前支持目标、顶层与二级待办、状态切换、拖动排序、速记、快捷命令、多窗口清单与优雅批量关闭。Windows 桌面端快捷命令会尝试粘贴到已打开的 Codex/ChatGPT 窗口；完整插件分发包与独立运行时仍在迁移中。旧版 PowerShell + WinForms 界面仅作为兼容参考。
 
 **每个对话一个独立窗口**：数据文件按对话隔离，标题取对话主题，窗口右上角还有一枚归属短码（如 `#a1b2`）和对应颜色。同时开几个对话就有几个记事本，各写各的，不会串。
 
@@ -75,7 +75,7 @@ chat-notepad addmany "!! 先完成核心实现`n验证界面"
 chat-notepad list
 ```
 
-迁移版 CLI 支持 `open`、`close`、`list`、`goal`、`title`、`add`、`addmany`、`sub`、`submany`、`level`、`do`、`done`、`todo`、`rm`、`clear-done`、`note`、`clear`、`tab`、`qcmd-list`、`qcmd-add`、`qcmd-use`、`qcmd-paste` 和 `qcmd-rm`。当前 `qcmd-paste` 会更新使用次数并复制到剪贴板，仍需手动粘贴；免配置 Windows 安装包尚未生成。
+迁移版 CLI 支持 `open`、`close`、`closeall`、`windows`、`list`、`goal`、`title`、`add`、`addmany`、`sub`、`submany`、`level`、`do`、`done`、`todo`、`rm`、`clear-done`、`note`、`clear`、`tab`、`qcmd-list`、`qcmd-add`、`qcmd-use`、`qcmd-paste` 和 `qcmd-rm`。桌面端粘贴依赖目标窗口处于可用状态；失败时命令文本仍保留在剪贴板。免配置 Windows 安装包尚未生成。
 
 ## 旧版 PowerShell 快速开始（兼容参考）
 

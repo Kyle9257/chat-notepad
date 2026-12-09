@@ -6,6 +6,7 @@ The migration branch is `codex/python-qml-migration`. Python and Qt Quick replac
 
 - Python owns task and command state, persistence, session routing, and IPC.
 - QML owns the window, layout, animation, input, and presentation.
+- `src/chat_notepad/qml/Main.qml` owns window state and shared shortcuts; `WindowHeader.qml`, `TaskPage.qml`, `QuickCommandsPage.qml`, and `WindowChrome.qml` split the header, task view, quick-command view, and window chrome.
 - `QAbstractListModel` exposes task rows to QML.
 - The existing JSON formats remain the compatibility contract.
 - The eventual Windows package will bundle a Python runtime and PySide6 so users do not need a system Python installation.
@@ -28,6 +29,5 @@ The migration branch is `codex/python-qml-migration`. Python and Qt Quick replac
 
 ## Remaining
 
-- Port automatic paste into the active Codex/ChatGPT window and task drag-reordering. The Python GUI now registers its window lifecycle, and the CLI supports `windows` inventory and graceful `closeall` requests.
-- Build a packaged Windows runtime and switch the Skill entry point after install and upgrade behavior is defined.
+- Package a standalone Windows runtime and define the Skill entry point switch. The Python GUI registers its window lifecycle, the CLI supports `windows` inventory and graceful `closeall` requests, task rows can be reordered by dragging, and quick-command paste targets an open Codex/ChatGPT desktop window. Top-level tasks move with their subtasks; subtasks reorder within their parent.
 - Validate window lifecycle, saved geometry, common DPI scales, and bundled QML/icon loading before removing legacy scripts.

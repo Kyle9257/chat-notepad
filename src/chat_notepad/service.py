@@ -120,7 +120,7 @@ class NotepadService:
 
     def add(self, text: str) -> Task:
         match = re.match(r"^(!{1,3})\s*(.+)$", text.strip())
-        level = len(match.group(1)) + 1 if match else 1
+        level = len(match.group(1)) if match else 1
         body = match.group(2).strip() if match else re.sub(r"^[-*]\s*", "", text.strip()).strip()
         if not body:
             raise ValueError("missing task text")
@@ -212,7 +212,7 @@ class NotepadService:
         new_tasks: list[Task] = []
         for line in lines:
             match = re.match(r"^(!{1,3})\s*(.+)$", line.strip())
-            level = len(match.group(1)) + 1 if match else parent.level
+            level = len(match.group(1)) if match else parent.level
             body = match.group(2).strip() if match else re.sub(r"^[-*]\s*", "", line.strip()).strip()
             if not body:
                 continue
@@ -294,8 +294,13 @@ class NotepadService:
                 env = os.environ.copy()
                 if self.session:
                     env["CODEX_THREAD_ID"] = self.session
+                gui_executable = sys.executable
+                if os.name == "nt" and gui_executable.lower().endswith("python.exe"):
+                    pythonw = str(Path(gui_executable).with_name("pythonw.exe"))
+                    if Path(pythonw).exists():
+                        gui_executable = pythonw
                 proc = subprocess.Popen(
-                    [sys.executable, "-m", "chat_notepad", "gui", "--data", str(self.path), "--session", self.session],
+                    [gui_executable, "-m", "chat_notepad", "gui", "--data", str(self.path), "--session", self.session],
                     cwd=Path.cwd(),
                     stdin=subprocess.DEVNULL,
                     stdout=subprocess.DEVNULL,

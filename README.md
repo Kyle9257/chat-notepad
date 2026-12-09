@@ -19,9 +19,13 @@ python -m venv .venv
 .venv\Scripts\chat-notepad open --title "当前对话主题"
 ```
 
+VS Code 中打开仓库后按 **F5**，选择 **Chat Notepad (QML)** 即可启动并调试；也可以运行 **Terminal → Run Task → Run Chat Notepad**。首次打开时安装推荐的 Python 扩展，并先在终端执行上面的依赖安装命令。示例窗口数据保存在 `.workbuddy\vscode-preview.json`，不会覆盖日常对话数据。
+
 面向最终用户的独立 Windows 运行时与插件安装包仍在迁移计划中。
 
 > 下方较早的功能说明记录的是 PowerShell + WinForms 版行为。当前迁移版已实现双页界面、目标与嵌套待办、进度、分级、速记、快捷命令收藏及 `.pos` 窗口状态兼容。快捷命令会复制到剪贴板；自动粘贴、窗口登记和免安装打包仍在迁移中。
+
+当前 Python/QML 界面中，单击待办行会将其设为进行中，双击待办行会标记完成并保留该行选中高亮；右键菜单提供文字编辑等操作。
 
 ## 功能一：任务规划
 

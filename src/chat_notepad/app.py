@@ -7,7 +7,7 @@ from pathlib import Path
 import sys
 
 from PySide6.QtCore import QTimer, QUrl
-from PySide6.QtGui import QGuiApplication
+from PySide6.QtGui import QGuiApplication, QWindow
 from PySide6.QtQml import QQmlApplicationEngine, QQmlComponent
 
 from .qml_model import QuickCommandListModel, TaskListModel
@@ -16,6 +16,8 @@ from .service import NotepadService, register_window
 
 
 def run_gui(path: Path, session: str = "") -> int:
+    # The native Windows style does not allow QML controls to customize their backgrounds.
+    os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "Basic")
     app = QGuiApplication(sys.argv[:1])
     app.setApplicationName("Conversation Notepad")
     service = NotepadService(path, session)
@@ -42,9 +44,10 @@ def run_gui(path: Path, session: str = "") -> int:
         saved_state = UiState()
     restored_width = saved_state.width
     restored_height = saved_state.height
-    if restored_width <= 0 or restored_width <= 485:
+    restore_position = state_path.exists() and 0 < restored_width <= 1200 and 0 < restored_height <= 1400
+    if restored_width <= 0 or restored_width <= 485 or restored_width > 1200:
         restored_width = 576
-    if restored_height <= 0 or restored_height <= 685:
+    if restored_height <= 0 or restored_height <= 685 or restored_height > 1400:
         restored_height = 816
     window_properties = {
         "modelBridge": model,
@@ -54,10 +57,10 @@ def run_gui(path: Path, session: str = "") -> int:
         "width": restored_width,
         "height": restored_height,
         "expandedHeight": restored_height,
-        "fontZoom": max(0.8, min(1.8, saved_state.zoom / 1.2)),
-        "collapsed": saved_state.collapsed,
+        "fontZoom": max(0.8, min(1.8, saved_state.zoom / 1.2 * 1.15)),
+        "collapsed": False,
     }
-    if state_path.exists():
+    if restore_position:
         window_properties["x"] = saved_state.x
         window_properties["y"] = saved_state.y
     engine = QQmlApplicationEngine()
@@ -84,6 +87,8 @@ def run_gui(path: Path, session: str = "") -> int:
     def save_ui_state() -> None:
         nonlocal previous_ui_state
         try:
+            if window.visibility() == QWindow.Visibility.Maximized:
+                return
             saved_height = window.property("expandedHeight") if window.property("collapsed") else window.property("height")
             zoom = float(window.property("fontZoom")) * 1.2
             payload = (

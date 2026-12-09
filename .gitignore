@@ -14,7 +14,6 @@ notepad.json
 .codex/chat-notepad/
 
 # 编辑器 / 系统
-.vscode/
 .idea/
 .venv/
 __pycache__/

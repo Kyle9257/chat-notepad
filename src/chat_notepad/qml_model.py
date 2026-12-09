@@ -9,7 +9,7 @@ from datetime import datetime
 from PySide6.QtCore import QAbstractListModel, QModelIndex, Property, Qt, Slot, Signal
 from PySide6.QtGui import QGuiApplication
 
-from .models import QuickCommand
+from .models import QuickCommand, Task
 from .service import NotepadService
 from .storage import load_quick_commands, save_quick_commands
 
@@ -134,9 +134,36 @@ class TaskListModel(QAbstractListModel):
 
     @Slot(str, str)
     def setStatus(self, task_id: str, status: str) -> None:
-        if status in {"todo", "doing", "done"}:
-            self.service.set_status(task_id, status)
+        if status not in {"todo", "doing", "done"}:
+            return
+
+        previous = self._notepad
+        self.service.set_status(task_id, status)
+        current = self.service.read()
+        if current == previous:
+            return
+        if [task.id for task in current.steps] != [task.id for task in previous.steps]:
             self.reload()
+            return
+
+        self._notepad = current
+        self.tasks = current.steps
+        for row, (old_task, task) in enumerate(zip(previous.steps, self.tasks)):
+            roles = []
+            if old_task.text != task.text:
+                roles.append(self.TextRole)
+            if old_task.status != task.status:
+                roles.append(self.StatusRole)
+            if old_task.level != task.level:
+                roles.append(self.LevelRole)
+            if old_task.parent != task.parent:
+                roles.append(self.ParentRole)
+            if roles:
+                index = self.index(row, 0)
+                self.dataChanged.emit(index, index, roles)
+
+        self.changed.emit()
+        self.fieldsChanged.emit()
 
     @Slot(str, int)
     def setLevel(self, task_id: str, level: int) -> None:
@@ -153,6 +180,39 @@ class TaskListModel(QAbstractListModel):
     def removeTask(self, task_id: str) -> None:
         data = self.service.read()
         data.steps = [task for task in data.steps if task.id != task_id and task.parent != task_id]
+        self.service.update(data)
+        self.reload()
+
+    @Slot(str, str)
+    def moveTask(self, task_id: str, before_id: str) -> None:
+        if task_id == before_id:
+            return
+        data = self.service.read()
+        source = next((task for task in data.steps if task.id == task_id), None)
+        target = next((task for task in data.steps if task.id == before_id), None)
+        if source is None or target is None or source.parent != target.parent:
+            return
+
+        if source.parent:
+            data.steps.remove(source)
+            data.steps.insert(data.steps.index(target), source)
+        else:
+            groups: list[list[Task]] = []
+            for task in data.steps:
+                if not task.parent:
+                    groups.append([task])
+                else:
+                    parent_group = next((group for group in groups if group[0].id == task.parent), None)
+                    if parent_group is not None:
+                        parent_group.append(task)
+            source_group = next((group for group in groups if group[0].id == source.id), None)
+            target_group = next((group for group in groups if group[0].id == target.id), None)
+            if source_group is None or target_group is None:
+                return
+            groups.remove(source_group)
+            groups.insert(groups.index(target_group), source_group)
+            data.steps = [task for group in groups for task in group]
+
         self.service.update(data)
         self.reload()
 
@@ -299,5 +359,6 @@ class QuickCommandListModel(QAbstractListModel):
         item.uses += 1
         item.last_used = datetime.now().astimezone().isoformat(timespec="seconds")
         self.document.items.sort(key=lambda command: -command.uses)
-        QGuiApplication.clipboard().setText(item.text)
+        from .paste import paste_into_chat
+        paste_into_chat(item.text)
         self._save()

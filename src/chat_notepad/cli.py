@@ -168,9 +168,9 @@ def main() -> int:
             save_quick_commands(quick_path, commands)
             if action == "qcmd-paste":
                 from PySide6.QtGui import QGuiApplication
+                from .paste import paste_into_chat
                 clipboard_app = QGuiApplication.instance() or QGuiApplication([])
-                clipboard_app.clipboard().setText(item.text)
-                print("QCMD_COPIED: clipboard ready; paste into the conversation")
+                print(f"PASTE_STATE={paste_into_chat(item.text)}")
             else:
                 print(item.text)
         elif action == "qcmd-rm":

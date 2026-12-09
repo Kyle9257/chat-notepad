@@ -1,0 +1,41 @@
+from __future__ import annotations
+
+from pathlib import Path
+import tempfile
+import unittest
+
+from chat_notepad.service import NotepadService
+
+
+class NotepadServiceLevelTests(unittest.TestCase):
+    def test_add_maps_exclamation_prefixes_to_display_levels(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            service = NotepadService(Path(directory) / "notepad.json")
+
+            for prefix, expected_level in (("", 1), ("!", 1), ("!!", 2), ("!!!", 3)):
+                with self.subTest(prefix=prefix or "(none)"):
+                    task = service.add(f"{prefix}sample")
+
+                    self.assertEqual(task.level, expected_level)
+                    self.assertEqual(task.text, "sample")
+
+    def test_subtasks_use_prefix_level_or_inherit_parent_level(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            service = NotepadService(Path(directory) / "notepad.json")
+            parent = service.add("parent")
+            service.set_level(parent.id, 4)
+
+            subtasks = service.add_subtasks(
+                parent.id,
+                ["plain", "!general", "!!key change", "!!!refactor"],
+            )
+
+            self.assertEqual([task.level for task in subtasks], [4, 1, 2, 3])
+            self.assertEqual(
+                [task.text for task in subtasks],
+                ["plain", "general", "key change", "refactor"],
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()
