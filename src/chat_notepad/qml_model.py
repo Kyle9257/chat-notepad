@@ -2,10 +2,16 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+import secrets
+from datetime import datetime
+
 from PySide6.QtCore import QAbstractListModel, QModelIndex, Property, Qt, Slot, Signal
 from PySide6.QtGui import QGuiApplication
 
+from .models import QuickCommand
 from .service import NotepadService
+from .storage import load_quick_commands, save_quick_commands
 
 
 class TaskListModel(QAbstractListModel):
@@ -77,8 +83,11 @@ class TaskListModel(QAbstractListModel):
         }.get(role)
 
     def reload(self) -> None:
+        current = self.service.read()
+        if current == self._notepad:
+            return
         self.beginResetModel()
-        self._notepad = self.service.read()
+        self._notepad = current
         self.tasks = self._notepad.steps
         self.endResetModel()
         self.changed.emit()
@@ -129,6 +138,17 @@ class TaskListModel(QAbstractListModel):
             self.service.set_status(task_id, status)
             self.reload()
 
+    @Slot(str, int)
+    def setLevel(self, task_id: str, level: int) -> None:
+        self.service.set_level(task_id, level)
+        self.reload()
+
+    @Slot(str, str)
+    def addSubtask(self, parent_id: str, text: str) -> None:
+        if text.strip():
+            self.service.add_subtasks(parent_id, [text])
+            self.reload()
+
     @Slot(str)
     def removeTask(self, task_id: str) -> None:
         data = self.service.read()
@@ -155,11 +175,129 @@ class TaskListModel(QAbstractListModel):
     @Slot(result=str)
     def copyAllText(self) -> str:
         lines = []
-        for index, task in enumerate(self.tasks, 1):
+        top_numbers: dict[str, int] = {}
+        child_numbers: dict[str, int] = {}
+        for task in self.tasks:
+            if not task.parent:
+                top_numbers[task.id] = len(top_numbers) + 1
+                child_numbers[task.id] = 0
+                number = f"{top_numbers[task.id]}."
+            else:
+                parent_number = top_numbers.get(task.parent, 0)
+                child_numbers[task.parent] = child_numbers.get(task.parent, 0) + 1
+                number = f"{parent_number}-{child_numbers[task.parent]}"
             marker = {"todo": "[ ]", "doing": "[>]", "done": "[x]"}.get(task.status, "[ ]")
-            lines.append(f"{marker} {index}. {task.text}")
+            lines.append(f"{marker} {number} {task.text}")
         return "\n".join(lines)
 
     @Slot()
     def copyAll(self) -> None:
         QGuiApplication.clipboard().setText(self.copyAllText())
+
+
+class QuickCommandListModel(QAbstractListModel):
+    IdRole = int(Qt.ItemDataRole.UserRole) + 101
+    LabelRole = IdRole + 1
+    TextRole = IdRole + 2
+    UsesRole = IdRole + 3
+    changed = Signal()
+
+    def __init__(self, path: Path) -> None:
+        super().__init__()
+        self.path = path
+        self.document = load_quick_commands(path)
+        self._editing = False
+
+    @property
+    def is_editing(self) -> bool:
+        return self._editing
+
+    @Slot(bool)
+    def setEditing(self, value: bool) -> None:
+        self._editing = value
+
+    @Property(int, notify=changed)
+    def count(self) -> int:
+        return len(self.document.items)
+
+    def roleNames(self) -> dict[int, bytes]:
+        return {
+            self.IdRole: b"commandId",
+            self.LabelRole: b"label",
+            self.TextRole: b"commandText",
+            self.UsesRole: b"uses",
+        }
+
+    def rowCount(self, parent: QModelIndex = QModelIndex()) -> int:
+        return 0 if parent.isValid() else len(self.document.items)
+
+    def data(self, index: QModelIndex, role: int = int(Qt.ItemDataRole.DisplayRole)):
+        if not index.isValid() or not 0 <= index.row() < len(self.document.items):
+            return None
+        item = self.document.items[index.row()]
+        return {
+            self.IdRole: item.id,
+            self.LabelRole: item.label,
+            self.TextRole: item.text,
+            self.UsesRole: item.uses,
+        }.get(role)
+
+    def reload(self) -> None:
+        current = load_quick_commands(self.path)
+        if current == self.document:
+            return
+        self.beginResetModel()
+        self.document = current
+        self.endResetModel()
+        self.changed.emit()
+
+    def _save(self) -> None:
+        save_quick_commands(self.path, self.document)
+        self.beginResetModel()
+        self.document = load_quick_commands(self.path)
+        self.endResetModel()
+        self.changed.emit()
+
+    @Slot(str, str)
+    def addCommand(self, label: str, text: str) -> None:
+        text = text.strip()
+        if not text:
+            return
+        label = label.strip() or text.splitlines()[0][:18]
+        self.document = load_quick_commands(self.path)
+        self.document.items.append(QuickCommand(secrets.token_hex(3), label, text))
+        self._save()
+
+    @Slot(str, str)
+    def updateCommandText(self, command_id: str, text: str) -> None:
+        self.document = load_quick_commands(self.path)
+        item = next((item for item in self.document.items if item.id == command_id), None)
+        if item and text.strip():
+            item.text = text.strip()
+            self._save()
+
+    @Slot(str, str)
+    def updateCommandLabel(self, command_id: str, label: str) -> None:
+        self.document = load_quick_commands(self.path)
+        item = next((item for item in self.document.items if item.id == command_id), None)
+        if item and label.strip():
+            item.label = label.strip()
+            self._save()
+
+    @Slot(str)
+    def removeCommand(self, command_id: str) -> None:
+        self.document = load_quick_commands(self.path)
+        self.document.items = [item for item in self.document.items if item.id != command_id]
+        self._save()
+
+    @Slot(str)
+    def useCommand(self, command_id: str) -> None:
+        self.document = load_quick_commands(self.path)
+        item = next((item for item in self.document.items if item.id == command_id), None)
+        if not item:
+            return
+        item.uses += 1
+        item.last_used = datetime.now().astimezone().isoformat(timespec="seconds")
+        self.document.items.sort(key=lambda command: -command.uses)
+        QGuiApplication.clipboard().setText(item.text)
+        self._save()

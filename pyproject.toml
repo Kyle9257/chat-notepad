@@ -16,4 +16,4 @@ chat-notepad = "chat_notepad.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-chat_notepad = ["qml/*.qml"]
+chat_notepad = ["qml/*.qml", "qml/*.png"]

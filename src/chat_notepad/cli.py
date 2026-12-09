@@ -3,12 +3,16 @@
 from __future__ import annotations
 
 import argparse
+from datetime import datetime
 import json
 import os
 from pathlib import Path
+import secrets
 import sys
 
+from .models import QuickCommand
 from .service import NotepadService, session_data_path
+from .storage import load_quick_commands, save_quick_commands
 
 
 def main() -> int:
@@ -22,6 +26,7 @@ def main() -> int:
     args = parser.parse_args()
     path = args.data or session_data_path(Path.cwd(), args.session)
     service = NotepadService(path, args.session)
+    quick_path = Path.home() / ".codex" / "chat-notepad" / "quickcommands.json"
     action = args.action.lower()
     value = " ".join(args.arg)
     try:
@@ -87,6 +92,11 @@ def main() -> int:
         elif action == "title":
             service.set_title(value)
             print(f"TITLE_SET: {value}")
+        elif action == "tab":
+            if value not in {"quick", "plan"}:
+                raise ValueError("usage: tab <quick|plan>")
+            Path(str(path) + ".tab").write_text(value, encoding="ascii")
+            print(f"TAB_SET: {value}")
         elif action in {"do", "done", "todo"}:
             task = service.set_status(value, {"do": "doing", "done": "done", "todo": "todo"}[action])
             print(f"{action.upper()}: {task.text}")
@@ -102,6 +112,71 @@ def main() -> int:
                 print("CLOSE_REQUESTED")
             else:
                 print("WINDOW_NOT_RUNNING")
+        elif action == "qcmd-list":
+            commands = load_quick_commands(quick_path).items
+            for index, item in enumerate(commands, 1):
+                preview = " ".join(item.text.splitlines())
+                if len(preview) > 90:
+                    preview = preview[:90] + "…"
+                print(f"{index}. [{item.label}] {preview} (id:{item.id}, uses:{item.uses})")
+        elif action == "qcmd-add":
+            if not value.strip():
+                raise ValueError("usage: qcmd-add <label|command>")
+            parts = value.split("|", 1)
+            if len(parts) == 2:
+                label, command_text = parts[0].strip(), parts[1].strip()
+            else:
+                command_text = value.strip()
+                label = command_text.splitlines()[0][:18]
+            if not command_text:
+                raise ValueError("command text is empty")
+            commands = load_quick_commands(quick_path)
+            item = QuickCommand(secrets.token_hex(3), label or command_text.splitlines()[0][:18], command_text)
+            commands.items.append(item)
+            save_quick_commands(quick_path, commands)
+            print(f"QCMD_ADDED id={item.id} label={item.label}")
+        elif action in {"qcmd-use", "qcmd", "qcmd-paste"}:
+            if not value:
+                raise ValueError(f"usage: {action} <id|number>")
+            commands = load_quick_commands(quick_path)
+            item = next((entry for entry in commands.items if entry.id.casefold() == value.casefold()), None)
+            if item is None:
+                try:
+                    index = int(value) - 1
+                except ValueError:
+                    index = -1
+                if 0 <= index < len(commands.items):
+                    item = commands.items[index]
+            if item is None:
+                raise KeyError(value)
+            item.uses += 1
+            item.last_used = datetime.now().astimezone().isoformat(timespec="seconds")
+            commands.items.sort(key=lambda entry: -entry.uses)
+            save_quick_commands(quick_path, commands)
+            if action == "qcmd-paste":
+                from PySide6.QtGui import QGuiApplication
+                clipboard_app = QGuiApplication.instance() or QGuiApplication([])
+                clipboard_app.clipboard().setText(item.text)
+                print("QCMD_COPIED: clipboard ready; paste into the conversation")
+            else:
+                print(item.text)
+        elif action == "qcmd-rm":
+            if not value:
+                raise ValueError("usage: qcmd-rm <id|number>")
+            commands = load_quick_commands(quick_path)
+            item = next((entry for entry in commands.items if entry.id.casefold() == value.casefold()), None)
+            if item is None:
+                try:
+                    index = int(value) - 1
+                except ValueError:
+                    index = -1
+                if 0 <= index < len(commands.items):
+                    item = commands.items[index]
+            if item is None:
+                raise KeyError(value)
+            commands.items.remove(item)
+            save_quick_commands(quick_path, commands)
+            print(f"QCMD_REMOVED: {item.label}")
         else:
             print(f"ERROR: unsupported command: {action}", file=sys.stderr)
             return 2

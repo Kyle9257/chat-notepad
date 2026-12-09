@@ -75,7 +75,7 @@ chat-notepad addmany "!! 先完成核心实现`n验证界面"
 chat-notepad list
 ```
 
-迁移版 CLI 支持 `open`、`close`、`list`、`goal`、`title`、`add`、`addmany`、`sub`、`submany`、`level`、`do`、`done`、`todo`、`rm`、`clear-done`、`note` 和 `clear`。面向最终用户的免配置 Windows 安装包尚未生成。
+迁移版 CLI 支持 `open`、`close`、`list`、`goal`、`title`、`add`、`addmany`、`sub`、`submany`、`level`、`do`、`done`、`todo`、`rm`、`clear-done`、`note`、`clear`、`tab`、`qcmd-list`、`qcmd-add`、`qcmd-use`、`qcmd-paste` 和 `qcmd-rm`。当前 `qcmd-paste` 会更新使用次数并复制到剪贴板，仍需手动粘贴；免配置 Windows 安装包尚未生成。
 
 ## 旧版 PowerShell 快速开始（兼容参考）
 
