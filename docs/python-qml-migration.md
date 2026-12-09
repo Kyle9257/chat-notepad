@@ -28,6 +28,6 @@ The migration branch is `codex/python-qml-migration`. Python and Qt Quick replac
 
 ## Remaining
 
-- Port automatic paste into the active Codex/ChatGPT window, the multi-window registry and inventory commands, and task drag-reordering.
+- Port automatic paste into the active Codex/ChatGPT window and task drag-reordering. The Python GUI now registers its window lifecycle, and the CLI supports `windows` inventory and graceful `closeall` requests.
 - Build a packaged Windows runtime and switch the Skill entry point after install and upgrade behavior is defined.
 - Validate window lifecycle, saved geometry, common DPI scales, and bundled QML/icon loading before removing legacy scripts.

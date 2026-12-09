@@ -12,7 +12,7 @@ from PySide6.QtQml import QQmlApplicationEngine, QQmlComponent
 
 from .qml_model import QuickCommandListModel, TaskListModel
 from .models import UiState
-from .service import NotepadService
+from .service import NotepadService, register_window
 
 
 def run_gui(path: Path, session: str = "") -> int:
@@ -70,6 +70,7 @@ def run_gui(path: Path, session: str = "") -> int:
     pid_path = Path(str(path) + ".pid")
     pid_path.parent.mkdir(parents=True, exist_ok=True)
     pid_path.write_text(str(os.getpid()), encoding="ascii")
+    registry_path = register_window(path, session, str(window.property("windowTitle")), os.getpid())
     refresh = QTimer()
     refresh.setInterval(500)
     refresh.timeout.connect(model.reload)
@@ -128,6 +129,7 @@ def run_gui(path: Path, session: str = "") -> int:
                 pid_path.unlink(missing_ok=True)
         except OSError:
             pass
+        registry_path.unlink(missing_ok=True)
 
     app.aboutToQuit.connect(cleanup)
     app.aboutToQuit.connect(save_ui_state)

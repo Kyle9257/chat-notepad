@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 import hashlib
 import os
 from pathlib import Path
@@ -22,6 +23,83 @@ def session_data_path(workspace: Path, session: str) -> Path:
         short = hashlib.sha256(session.encode("utf-8")).hexdigest()[:8]
         return root / "sessions" / f"{short}.json"
     return root / "notepad.json"
+
+
+def window_registry_dir() -> Path:
+    return Path.home() / ".codex" / "chat-notepad" / "windows"
+
+
+def register_window(path: Path, session: str, title: str, pid: int) -> Path:
+    from .models import WindowRecord
+    from .storage import write_json_atomic
+
+    short = path.stem
+    record_path = window_registry_dir() / f"{short}.json"
+    record = WindowRecord(
+        session=session, short=short, data=str(path.resolve()), pid=pid,
+        title=title, ts=datetime.now().astimezone().isoformat(timespec="seconds"),
+    )
+    write_json_atomic(record_path, record.to_dict())
+    return record_path
+
+
+def list_window_records() -> list[dict[str, object]]:
+    from .storage import read_json
+
+    directory = window_registry_dir()
+    records = []
+    if not directory.exists():
+        return records
+    for record_path in directory.glob("*.json"):
+        try:
+            record = read_json(record_path, {})
+            pid = int(record.get("pid", 0))
+            data = Path(str(record.get("data", "")))
+            pid_path = Path(str(data) + ".pid")
+            running = (
+                pid > 0
+                and pid_path.exists()
+                and pid_path.read_text(encoding="ascii").strip() == str(pid)
+                and _window_lock_held(Path(str(data) + ".lock"))
+            )
+            if running:
+                records.append(record)
+            else:
+                record_path.unlink(missing_ok=True)
+        except (OSError, ValueError, AttributeError):
+            record_path.unlink(missing_ok=True)
+    return sorted(records, key=lambda item: str(item.get("ts", "")))
+
+
+def _window_lock_held(lock_path: Path) -> bool:
+    if not lock_path.exists():
+        return False
+    with lock_path.open("a+b") as lock_file:
+        lock_file.seek(0)
+        try:
+            if os.name == "nt":
+                import msvcrt
+                msvcrt.locking(lock_file.fileno(), msvcrt.LK_NBLCK, 1)
+                msvcrt.locking(lock_file.fileno(), msvcrt.LK_UNLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
+            return False
+        except (OSError, BlockingIOError):
+            return True
+
+
+def close_all_windows() -> int:
+    records = list_window_records()
+    for record in records:
+        data = str(record.get("data", ""))
+        if data:
+            try:
+                Path(data + ".close").write_text("close", encoding="ascii")
+            except OSError:
+                pass
+    return len(records)
 
 
 class NotepadService:

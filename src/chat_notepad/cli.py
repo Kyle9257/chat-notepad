@@ -11,7 +11,7 @@ import secrets
 import sys
 
 from .models import QuickCommand
-from .service import NotepadService, session_data_path
+from .service import NotepadService, close_all_windows, list_window_records, session_data_path
 from .storage import load_quick_commands, save_quick_commands
 
 
@@ -112,6 +112,19 @@ def main() -> int:
                 print("CLOSE_REQUESTED")
             else:
                 print("WINDOW_NOT_RUNNING")
+        elif action == "windows":
+            records = list_window_records()
+            if not records:
+                print("NO_WINDOWS")
+            for record in records:
+                data_path = Path(str(record.get("data", "")))
+                data = NotepadService(data_path).read()
+                done = sum(task.status == "done" for task in data.steps)
+                mark = "*" if args.session and record.get("session") == args.session else " "
+                print(f"{mark}#{record.get('short', '')}  {record.get('title', '')}  pid={record.get('pid', 0)}  {done}/{len(data.steps)}  {data_path}")
+            print(f"TOTAL={len(records)}")
+        elif action == "closeall":
+            print(f"CLOSED_ALL={close_all_windows()}")
         elif action == "qcmd-list":
             commands = load_quick_commands(quick_path).items
             for index, item in enumerate(commands, 1):
