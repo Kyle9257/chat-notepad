@@ -16,15 +16,19 @@ from .storage import load_quick_commands, save_quick_commands
 
 
 def _tolerate_unencodable_output() -> None:
-    """Keep the console encoding but never crash on it.
+    """Keep interactive consoles readable and piped output machine-decodable.
 
-    Windows consoles and CI runners use whatever code page the locale has; an English
-    runner uses cp1252, which cannot encode 中文. Without this, `list` and friends die
-    with UnicodeEncodeError before printing anything useful.
+    A Windows console should keep its own code page, but the moment stdout is a pipe
+    (an editor, a test, the DSH plugin reading the task list) the bytes must be UTF-8:
+    otherwise a Chinese Windows writes GBK and every reader decoding UTF-8 gets 乱码.
+    In both cases an unencodable character is replaced rather than raising.
     """
     for stream in (sys.stdout, sys.stderr):
         try:
-            stream.reconfigure(errors="replace")
+            if stream.isatty():
+                stream.reconfigure(errors="replace")
+            else:
+                stream.reconfigure(encoding="utf-8", errors="replace")
         except (AttributeError, ValueError, OSError):
             pass
 

@@ -8,7 +8,7 @@
     {
       "name": "chat-notepad",
       "description": "Track agent tasks in an always-on-top Windows desktop window.",
-      "version": "2.1.1",
+      "version": "2.1.2",
       "author": {
         "name": "Kyle"
       },

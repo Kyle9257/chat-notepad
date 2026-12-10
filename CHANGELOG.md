@@ -2,6 +2,12 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [2.1.2] - 2026-12-10
+
+### 修复
+
+- **工具读到乱码的问题**：插件通过管道调用 CLI 时，中文 Windows 输出的是 GBK，而插件按 UTF-8 解码，`list`/`goal` 里的中文全变成乱码。现在 CLI 检测到 stdout 不是控制台（管道、编辑器、CI）就输出 UTF-8，交互式控制台仍用系统编码；`PYTHONIOENCODING` 对 PyInstaller 冻结的 exe 无效，所以修在 Python 侧而不是调用方。
+
 ## [2.1.1] - 2026-12-10
 
 ### 修复
