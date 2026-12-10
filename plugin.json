@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "chat-notepad",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "description": "Keep a native Windows task notepad beside AI agent conversations, with live goals, checklists, progress, notes, and reusable commands.",
   "author": {
     "name": "Kyle"

@@ -2,12 +2,19 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [2.1.1] - 2026-12-10
+
+### 修复
+
+- **分级映射补齐第 4 级**：前缀此前是 `!`→1、`!!`→2、`!!!`→3，与文档和配色表（`!` 中度、`!!` 核心、`!!!` 重构）差一级，导致模型标的风险永远偏一档、颜色全错。现在是 `!`→2、`!!`→3、`!!!`→4，无前缀仍为 1。
+- **非中文代码页不再崩溃**：英文 Windows / CI runner 的 cp1252 控制台打印中文会抛 `UnicodeEncodeError`，`list` 等命令直接退出 1，导致 Release 的便携包冒烟测试失败。现在保留控制台编码、只把无法编码的字符替换掉，并加了回归测试。
+
 ## [2.1.0] - 2026-12-10
 
 ### 新增
 
 - **DeepSeek Harness 支持**：仓库根新增 `package.json`（声明 `dsh.bundle`）、`cordis.patch.yml` 与 `index.js`，可用 `dsh plugin add` 安装。
-- Host 插件注册 `chat-notepad` skill 与 `notepad` 工具，动作为 `open` / `plan` / `add` / `sub` / `level` / `start` / `done` / `todo` / `note` / `list` / `close` / `windows`，全部落到现有便携包命令行，不重写界面。
+- Host 插件注册 `chat-notepad` skill 与 `chat_notepad` 工具，动作为 `open` / `plan` / `add` / `sub` / `level` / `start` / `done` / `todo` / `note` / `list` / `close` / `windows`，全部落到现有便携包命令行，不重写界面。
 - 会话身份由 DSH 提供，数据写入 `%LOCALAPPDATA%\ChatNotepad\data\sessions\<短码>.json`；会话短码与 CLI 一致，取 `sha256(会话 id)` 前 8 位。
 - 新增 `locale/en.json`、`locale/zh.json` 展示元数据与 `screenshots.json` 截图声明，供插件市场详情页使用。
 - Release 工作流新增 Windows 便携包构建任务：打 `v*` 标签时用 PyInstaller 打包并附上 `chat-notepad-windows-x64.zip`，资产名不带版本号，`releases/latest/download/` 链接不会随发版失效；包内 exe 在 CI 里跑一次 `list` 冒烟。
@@ -15,15 +22,13 @@
 
 ### 变更
 
-- `skills/chat-notepad/SKILL.md` 改为两种 host 共用：DSH 侧用 `notepad` 工具，Codex 侧仍用 `chat-notepad.cmd`；`references/` 同步改写为动作对照、数据格式与排障清单。
+- `skills/chat-notepad/SKILL.md` 改为两种 host 共用：DSH 侧用 `chat_notepad` 工具，Codex 侧仍用 `chat-notepad.cmd`；`references/` 同步改写为动作对照、数据格式与排障清单。
 - 未安装便携包时，`notepad` 工具返回安装步骤而不是假装开窗成功；非 Windows 宿主直接说明不支持。
 - `plugin.json`、`.codex-plugin/plugin.json`、Marketplace 清单版本同步到 2.1.0。
 
 ### 修复
 
 - `open` 不再清空已有的目标与清单：重开窗口（崩溃后重开、用户关窗再开、或 agent 先写规划再开窗）不会再丢计划；新会话本来就没有数据文件，读到的是空默认值。
-- **分级映射补齐第 4 级**：前缀此前是 `!`→1、`!!`→2、`!!!`→3，与文档和配色表（`!` 中度、`!!` 核心、`!!!` 重构）差一级，导致模型标的风险永远偏一档、颜色全错。现在是 `!`→2、`!!`→3、`!!!`→4，无前缀仍为 1。
-- **非中文代码页不再崩溃**：英文 Windows / CI runner 的 cp1252 控制台打印中文会抛 `UnicodeEncodeError`，`list` 等命令直接退出 1。现在保留控制台编码、只把无法编码的字符替换掉，并加了回归测试。
 
 ## [Unreleased]
 

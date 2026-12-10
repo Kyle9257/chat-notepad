@@ -263,7 +263,7 @@ const provider = {
       source: 'bundled',
       resourceBase: RESOURCE_BASE,
       content,
-      metadata: { version: '2.1.0', author: 'Kyle' },
+      metadata: { version: '2.1.1', author: 'Kyle' },
     }
   },
 }

@@ -1,6 +1,6 @@
 {
   "name": "chat-notepad",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "description": "对话记事本：为每个对话开一个始终置顶的 Windows 桌面小窗，实时显示目标、待办分级与完成进度。",
   "type": "module",
   "main": "index.js",
