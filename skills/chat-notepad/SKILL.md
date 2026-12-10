@@ -9,30 +9,27 @@ metadata:
 
 # 对话记事本
 
-当前迁移分支使用 **Python + PySide6 + Qt Quick/QML** 实现桌面窗口。新入口为 `chat-notepad` 命令；`scripts/np.ps1` 是旧版兼容实现，迁移期间保留，不作为新界面启动入口。
+桌面窗口由 **Python + PySide6 + Qt Quick/QML** 实现。先安装 Windows 便携包，再通过 `%LOCALAPPDATA%\ChatNotepad\chat-notepad.cmd` 调用；源码开发环境使用 `.venv\Scripts\chat-notepad.exe`。
 
-迁移版目前是源码预览，完整插件分发包和独立 Python 运行时尚未完成。开发环境先在仓库根目录执行 `python -m venv .venv` 和 `.venv\Scripts\python -m pip install -e .`，之后通过 `.venv\Scripts\chat-notepad` 调用；旧版完整命令表暂时只适用于 `np.ps1`。
+便携包通过仓库的 `scripts\build_windows.ps1` 构建。用户解压后运行包内的 `install_portable.ps1`，安装器会将版本放入 `%LOCALAPPDATA%\ChatNotepad\versions`，保留旧版本并更新稳定启动器；任务数据不会迁移或覆盖。若 ZIP 归档阶段失败，可运行 `scripts\build_windows.ps1 -ArchiveOnly` 重试。源码开发环境先在仓库根目录执行 `python -m venv .venv` 和 `.venv\Scripts\python -m pip install -e .`。
 
 ```text
-.venv\Scripts\chat-notepad open --title "当前对话主题"
-.venv\Scripts\chat-notepad goal "本轮任务目标"
-.venv\Scripts\chat-notepad add "!! 核心任务"
-.venv\Scripts\chat-notepad list
+$np = Join-Path $env:LOCALAPPDATA 'ChatNotepad\chat-notepad.cmd'
+& $np open --title "当前对话主题"
+& $np goal "本轮任务目标"
+& $np add "!! 核心任务"
+& $np list
 ```
-
-## v2.0.0 旧版界面参考
-
-顶部标题栏显示透明图标、版本及最小化 / 最大化还原 / 关闭按钮；图标按自身宽高比撑满首行，首行高度随图标走。下方显示左侧交通灯与当前主题，进度与会话短码靠右贴在主题同一行。左侧灯架采用连续圆弧连接，无右侧灯架。当前进行项决定整窗主题：L1 绿、L2 黄、L3 红；L4 保留紫色主题并点亮红灯，无进行项回到绿色。完成勾保持绿色。最小化后可从任务栏恢复，按 Esc 可折叠或展开窗口。
 
 ## 它是什么
 
-迁移版桌面悬浮窗使用 **Python + PySide6 + Qt Quick/QML**，任务列表通过 `QAbstractListModel` 提供给 QML，命令端和窗口共享现有 JSON 数据格式。目前支持目标、顶层与二级待办、状态切换、拖动排序、速记、快捷命令、多窗口清单与优雅批量关闭。Windows 桌面端快捷命令会尝试粘贴到已打开的 Codex/ChatGPT 窗口；完整插件分发包与独立运行时仍在迁移中。旧版 PowerShell + WinForms 界面仅作为兼容参考。
+桌面窗口使用 **Python + PySide6 + Qt Quick/QML**，任务列表通过 `QAbstractListModel` 提供给 QML，命令端和窗口共享 JSON 数据格式。窗口可添加顶层规划、查看嵌套待办、更新状态、拖动排序和记录速记；二级待办新增与级别调整通过 CLI 完成，界面不提供右键菜单。快捷命令会尝试粘贴到已打开的 Codex/ChatGPT 窗口；若目标不可用，文本仍保留在剪贴板。Windows 便携包包含独立运行时；旧版 PowerShell + WinForms 文件仅作兼容参考。
 
 **每个对话一个独立窗口**：数据文件按对话隔离，标题取对话主题，窗口右上角还有一枚归属短码（如 `#a1b2`）和对应颜色。同时开几个对话就有几个记事本，各写各的，不会串。
 
 **不要用 HTML 页面或浏览器预览替代本技能**，它的核心价值就是常驻桌面的原生悬浮窗。
 
-**视觉动效**（v1.7.0）：doing 行左侧光条与圆点呼吸脉动（1.8s 正弦周期）；一项完成后该行绿色闪光 600ms 渐隐，并弹出顶部横幅 2 秒淡出；进度条平滑过渡，全部完成时横幅变金色庆祝。动效由独立 Timer 驱动，空闲时自停，零常驻开销。v1.8.0 起光条与条目文字按任务分级配色（中度黄 / 核心橙红 / 重构紫），doing 呼吸两端也跟随分级色。v1.9.0 起**界面骨架随 doing 等级换肤**：按钮底色、强调色（目标文字 / 进度条 / Tab 下划线 / 插入线）与当前执行项的等级呼应——L1 绿、L2 黄、L3 橙红、L4 紫，不是整窗变色。v1.13.0 起**每行按自己的等级固定配色**：一行是什么级别，写进规划时就是什么颜色，全程不随「当前执行到哪一行」切换——2 级以上的待办行在 `todo` 状态就已是级别色、左侧光条常驻暗色，`done` 只把该色压暗 55% 并加删除线。默认字号按 Zoom 1.2 布置（Ctrl+0 恢复即回 1.2）。
+**当前交互**：单击待办行设为进行中；双击待办行标记完成并保留选中高亮；行尾按钮删除。底部输入框或“+”用于新增顶层规划；不提供右键菜单。
 
 ## 何时开启
 
@@ -63,88 +60,22 @@ metadata:
 6. **只关自己的窗口**。`close` 只影响当前对话，不要用 `closeall` 去清别的对话（那是用户明确要求时才用的）。
 7. 任务结束或用户说"关掉"时，执行 `close`。
 
-## 迁移版快速开始
+## 快速开始
 
-源码开发时，在仓库根目录安装依赖：
-
-```powershell
-python -m pip install -e .
-chat-notepad open --title "当前对话主题"
-chat-notepad goal "本轮任务目标"
-chat-notepad addmany "!! 先完成核心实现`n验证界面"
-chat-notepad list
-```
-
-迁移版 CLI 支持 `open`、`close`、`closeall`、`windows`、`list`、`goal`、`title`、`add`、`addmany`、`sub`、`submany`、`level`、`do`、`done`、`todo`、`rm`、`clear-done`、`note`、`clear`、`tab`、`qcmd-list`、`qcmd-add`、`qcmd-use`、`qcmd-paste` 和 `qcmd-rm`。桌面端粘贴依赖目标窗口处于可用状态；失败时命令文本仍保留在剪贴板。免配置 Windows 安装包尚未生成。
-
-## 旧版 PowerShell 快速开始（兼容参考）
-
-三步，缺一不可。
-
-**第一步，定位脚本。** 旧版兼容入口是本 Skill 目录下的 `scripts/np.ps1`。Codex 会在可用技能列表里给出当前 `SKILL.md` 的绝对路径；取它的父目录作为 `$skillDir`：
+安装便携包后，用稳定启动器操作：
 
 ```powershell
-$skillDir = Split-Path -Parent '<Codex 提供的 chat-notepad/SKILL.md 绝对路径>'
-$np = Join-Path $skillDir 'scripts\np.ps1'
+$np = Join-Path $env:LOCALAPPDATA 'ChatNotepad\chat-notepad.cmd'
+& $np open --title "当前对话主题"
+& $np goal "本轮任务目标"
+& $np addmany @'
+!! 先完成核心实现
+! 验证界面
+'@
+& $np list
 ```
 
-在仓库开发模式下，入口固定为：
-
-```powershell
-$np = Resolve-Path '.\skills\chat-notepad\scripts\np.ps1'
-```
-
-后续命令里的 `$np` 都指这个路径。执行策略阻止脚本时改用：
-
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File "$np" open
-```
-
-**第二步，开窗并写目标。**
-
-```powershell
-& $np open -Title "多窗口升级方案"
-& $np goal "排查登录接口超时"
-```
-
-`open` 返回 `OPENED pid=xxx` 或 `ALREADY_RUNNING pid=xxx`。
-
-**`-Title` 必须给**：它就是这个窗口的标题栏文字，用当前对话的主题写 6–14 个字（例："升级3：多对话记事本"、"修复登录超时"、"周报初稿"）。多开几个对话时，用户全靠标题和右上角短码区分窗口，随便起个"对话记事本"等于没起。
-
-数据按**对话**隔离，落在 `<工作区>\.codex\chat-notepad\sessions\<短码>.json`，不需要你算路径；要指定数据文件就追加 `-Data "绝对路径.json"`。
-
-**两个页面**：顶部 Tab 切换「规划 / 待办」与「快捷命令」。快捷命令是用户级全局收藏，落在 `%USERPROFILE%\.codex\chat-notepad\quickcommands.json`，跨对话、跨重启都在。每条按 `标签|指令` 添加，点 ▶ 把指令粘贴进 Codex 对话输入框（只粘贴、不发送），失败时文本留在剪贴板并提示手动粘贴。
-
-标题之后还能改：
-
-```powershell
-& $np title "改过的标题"     # 600ms 内窗口标题跟着变，不用重开窗
-& $np windows                # 列出桌面所有记事本：短码 / 标题 / pid / 进度 / 数据路径
-```
-
-**第三步，一次性写入规划。**
-
-```powershell
-& $np addmany @"
-定位超时发生在哪一层
-修复连接池未释放
-回归测试
-"@
-```
-
-`addmany` 按行拆分，第一项自动设为 `doing`。只加一条用 `& $np add "文本"`。
-
-执行到某一步发现需要补前置工作时，用二级待办，不要新增同级项：
-
-```powershell
-& $np sub 3 "补：确认设备反馈信号"
-& $np submany 3 @"
-1- 补：切换明暗目标
-2- 补：记录结果
-"@
-```
-
-`sub` / `submany` 的第一个参数是父项的 id 或**一级序号**，新子项插在该父项最后一个子项之后。一级显示 `1.` `2.`，二级显示 `1-` `2-` 并缩进。新增子项不改父项状态；要切过去做子项时显式 `do <子项id>`。子项自动继承父项的分级。
+源码开发时，先安装 `.[build]` 依赖，再运行 `scripts\build_windows.ps1` 创建便携包；在仓库中运行 CLI 可使用 `.venv\Scripts\chat-notepad.exe`。CLI 支持 `open`、`close`、`closeall`、`windows`、`list`、`goal`、`title`、`add`、`addmany`、`sub`、`submany`、`level`、`do`、`done`、`todo`、`rm`、`clear-done`、`note`、`clear`、`tab`、`qcmd-list`、`qcmd-add`、`qcmd-use`、`qcmd-paste` 和 `qcmd-rm`。桌面端粘贴依赖目标窗口处于可用状态；失败时命令文本仍保留在剪贴板。
 
 ## 任务分级（写规划时必须逐条标）
 
@@ -182,27 +113,29 @@ GOAL: 排查登录接口超时
     [ ] 1- 补：确认连接池上限  (id:a1b2c3)
     [ ] 2- 补：改小超时阈值  (id:d4e5f6)
 [ ] 3. 回归测试  (id:78a87d)
-PROGRESS: 1/5  TOP: 1/3  SUB: 0/2
-SESSION: d9245d6c-...        ← 归属对话，核对用
-TITLE: 修复登录超时           ← 窗口标题
-WINDOW: running pid=12345
+PROGRESS: 1/5
+SESSION: d9245d6c-...
+TITLE: 修复登录超时
+DATA: C:\workspace\.codex\chat-notepad\sessions\d9245d6c.json
 ```
 
 ## 窗口里用户能动什么
 
-以下操作都不经过 AI，直接改数据文件，下一次 `list` 才看得到：
+以下操作都不经过 AI，直接更新任务状态：
 
 | 操作 | 效果 |
 |---|---|
-| 点左侧圆点 | 待办 → 进行中 → 完成 循环切换 |
-| 双击条目文字 | 内联改名，回车保存，清空则删除该条 |
-| 按住条目上下拖 | 同级内调整顺序（一级不能拖进二级，二级不能换父项） |
-| 右键条目 / 空白处 | 标记完成、删除、复制；复制全部、清空已完成、重置 |
-| 拖右边缘 / 底边 / 右下角 | 改窗口尺寸（逻辑基准 480×680，默认 Zoom 1.2 时为 576×816；逻辑最小 360×460） |
+| 底部输入框回车 / 点“+” | 新增顶层规划 |
+| 单击待办行任意位置 | 将该项目设为进行中 |
+| 双击待办行任意位置 | 标记完成并保留该行选中 |
+| 拖动待办行 | 调整顺序 |
+| 点行尾删除按钮 | 删除待办 |
+| 右键待办行 | 不提供右键菜单 |
+| `sub` / `submany` / `level` CLI 命令 | 新增二级待办、调整分级 |
+| 拖右边缘 / 底边 / 右下角 | 改窗口尺寸 |
 | `Ctrl` + `+` / `-` / `0` | 放大、缩小、恢复字号（0.8×–1.8×） |
 | `Esc` | 折叠 / 展开 |
 | 点顶部「快捷命令」Tab | 切到页2；`标签\|指令` 后 Enter 收藏，点 ▶ 送入对话栏 |
-| 双击快捷命令文字 / 右键 | 编辑指令、改标签、删除；使用次数自动累加并置顶 |
 
 所以**不要凭对话记忆假设清单还是原样**：用户可能已经改了文字、删了条目、重排了顺序。以 `list` 结果为准，引用一律用 id。
 
@@ -227,27 +160,21 @@ WINDOW: running pid=12345
 
 ## 平台与限制
 
-- **仅 Windows**。迁移版窗口运行于本机 Qt Quick 桌面环境；macOS / Linux 当前不支持。
-- WMI 创建窗口进程时通过 `Win32_ProcessStartup.ShowWindow = 0` 从源头隐藏控制台，并保留 `-WindowStyle Hidden` 与启动后的 `FreeConsole()` 作为保护，所以不会在桌面留下或闪现 PowerShell / Windows Terminal 窗口。
-- 靠 600ms 轮询同步，不是毫秒级实时。
+- **仅 Windows**。窗口运行于本机 Qt Quick 桌面环境；macOS / Linux 当前不支持。
+- 同一数据文件只允许一个窗口。多会话窗口分别登记；目前没有旧版 WinForms 的四窗口上限与自动淘汰行为。
+- 靠约 500–600ms 轮询同步，不是毫秒级实时。
 - 用户正在编辑某条文字或拖动排序时，窗口会暂停接受外部改动，停手后才同步。此时你写入的改动不会丢，只是延后生效。
-- 同一份数据只允许一个窗口。
-- **多对话并存**：数据按对话分开，窗口也是每个对话一个，互不干扰。桌面最多同时 4 个，第 5 个 `open` 会淘汰最久没动静的那个（输出 `EVICTED=#短码`）。用户也可以点窗口右上角 `×`，或让你执行 `close`（只关自己）/ `closeall`（全关）。
+- **多对话并存**：数据按对话分开；用户也可以点窗口右上角 `×`，或让你执行 `close`（只关当前窗口）/ `closeall`（关闭所有已登记窗口）。
 - **没有会话 ID 时退回单文件行为**：Codex 中优先读取 `CODEX_THREAD_ID` / `CODEX_SESSION_ID`；普通终端拿不到会话 ID 时，一个工作区一个 `notepad.json`、一个窗口，便于脚本化测试。
 
 ## 失败时怎么办
 
 | 症状 | 处置 |
 |---|---|
-| `open` 没反应、窗口没出现 | 看 `%TEMP%\wbnotepad-err.log`；仍不明就创建空文件 `%TEMP%\np-debug-on` 后重启窗口，读 `%TEMP%\np-debug.log` |
-| 窗口显示 `0/1` 或读不到已有条目 | 数据变量被路径变量覆盖的经典症状，见 `references/troubleshooting.md` |
+| `open` 没反应、窗口没出现 | 确认便携包已安装，运行 `%LOCALAPPDATA%\ChatNotepad\chat-notepad.cmd --help` 验证启动器，再检查 CLI 输出 |
 | 报 `ALREADY_RUNNING` | 正常，**本对话**的窗口已在跑；直接继续 `list` / `goal` / `addmany` |
-| `open` 输出带 `EVICTED=#xxxx` | 正常，桌面已有 4 个窗口，最久没动静的那个被淘汰给新窗口让位 |
-| 两个窗口的数据串了 | 不该发生。先 `windows` 看短码和数据路径是否各自独立；再看 `%TEMP%\wbnotepad-err.log` 有没有 `SESSION_MISMATCH`（那是窗口启动参数被手工指错文件，已拒绝启动） |
-| 窗口文字和背景糊成一片、看不清 | 调色板被同名局部变量覆盖了（PowerShell 变量不区分大小写），见 `references/troubleshooting.md` 第 17 条 |
-| `close` 返回 `CLOSED_FORCED` | 窗口 3 秒内没响应，已被强制结束；界面状态（尺寸 / 折叠 / 展开高度）本次未保存，重新 `open` 会回到上一次记住的尺寸 |
+| 两个窗口的数据串了 | 运行 `windows` 查看短码和数据路径；每个会话数据应位于各自的会话文件中 |
 | 命令报错但窗口正常 | 以窗口和 `list` 为准，命令失败不必重开窗口 |
-| 脚本被 WMI 拦截 | `np.ps1` 已内置 `Process.Start` 兜底，仍失败则告知用户环境受限 |
 | 窗口卡死、改不动 | `& $np close` 后重新 `open` |
 
 **任何情况下都不要伪造进度**。改动没验证就说完成了，用户看窗口一眼就会发现不一致。
@@ -257,4 +184,4 @@ WINDOW: running pid=12345
 | 文件 | 内容 |
 |---|---|
 | `references/commands.md` | 完整命令表、`list` 输出、数据文件 JSON 格式、序号与 id 的区别 |
-| `references/troubleshooting.md` | 排障细节，以及**修改脚本前必读**的实现要点（变量名冲突、进程脱离、BOM、z-order 等） |
+| `references/troubleshooting.md` | 兼容版 PowerShell 实现的历史排障资料；不适用于 Python/QML 运行时 |

@@ -9,9 +9,9 @@
 
 ![对话记事本 Python + QML 迁移版界面预览](assets/screenshot.png)
 
-一个面向 Codex 的 Windows 插件，包含 `chat-notepad` Skill 与桌面悬浮窗。Python 负责命令、任务状态与 JSON 持久化；PySide6 + Qt Quick/QML 负责原生窗口和交互。当前 Python/QML 迁移分支正在逐步替换旧 PowerShell + WinForms 实现，迁移状态见 [Python/QML 迁移记录](docs/python-qml-migration.md)。
+一个面向 Codex 的 Windows 插件，包含 `chat-notepad` Skill 与桌面悬浮窗。当前桌面程序由 Python、PySide6 和 Qt Quick/QML 实现；项目仍保留旧版 PowerShell 文件供兼容参考，迁移状态见 [Python/QML 迁移记录](docs/python-qml-migration.md)。
 
-迁移分支目前提供源码预览。开发环境可在仓库根目录创建虚拟环境并安装：
+源码开发环境可在仓库根目录创建虚拟环境并安装：
 
 ```powershell
 python -m venv .venv
@@ -21,34 +21,25 @@ python -m venv .venv
 
 VS Code 中打开仓库后按 **F5**，选择 **Chat Notepad (QML)** 即可启动并调试；也可以运行 **Terminal → Run Task → Run Chat Notepad**。首次打开时安装推荐的 Python 扩展，并先在终端执行上面的依赖安装命令。示例窗口数据保存在 `.workbuddy\vscode-preview.json`，不会覆盖日常对话数据。
 
-面向最终用户的独立 Windows 运行时与插件安装包仍在迁移计划中。
+Windows x64 便携 ZIP 已构建，并在隔离的临时用户目录中验证了解压安装、升级保留旧版本、稳定启动器参数转发，以及打包 GUI 的启动、登记和关闭。真实桌面上的布局与 DPI 裁切仍需目视验收。
 
-> 下方较早的功能说明记录的是 PowerShell + WinForms 版行为。当前迁移版已实现双页界面、目标与嵌套待办、进度、分级、速记、快捷命令收藏及 `.pos` 窗口状态兼容。快捷命令会复制到剪贴板；自动粘贴、窗口登记和免安装打包仍在迁移中。
+当前界面支持规划与快捷命令两页、顶层规划添加、嵌套待办展示、任务分级、速记、多窗口登记和 `.pos` 窗口状态兼容。快捷命令会尝试粘贴到已打开的 Codex/ChatGPT 窗口；无法粘贴时，文本仍保留在剪贴板。
 
-当前 Python/QML 界面中，单击待办行会将其设为进行中，双击待办行会标记完成并保留该行选中高亮；右键菜单提供文字编辑等操作。
+底部输入框或“+”可添加顶层规划；单击待办行会将其设为进行中，双击会标记完成并保留该行选中高亮，行尾按钮可删除待办。右键菜单已移除；二级待办的新增和级别调整可通过 CLI 完成。
+
+Windows 便携包可在 64 位 Python 环境中构建：先执行 `.venv\Scripts\python -m pip install -e ".[build]"`，再运行 `powershell -ExecutionPolicy Bypass -File scripts\build_windows.ps1`。版本化 ZIP 输出到 `dist\chat-notepad-windows-x64-<版本>.zip`；若压缩阶段失败，可用 `-ArchiveOnly` 从已有构建目录重试。解压后运行 `install_portable.ps1`，再通过 `%LOCALAPPDATA%\ChatNotepad\chat-notepad.cmd` 启动；升级会保留旧版本，任务数据仍存放在原有 Codex 数据目录。
 
 ## 功能一：任务规划
 
 把当前目标、待办、完成进度一直摆在眼前，不随对话滚动消失。AI 每完成一步自动打勾，你也能在窗口里直接勾选，双向同步。
 
-**窗口结构（v2.0.0）**：顶部为透明图标、版本与最小化 / 最大化还原 / 关闭按钮，图标按自身宽高比撑满首行；下一行是左侧信号灯与当前对话主题，进度和归属短码靠右贴在同一行。左侧横杆、竖杆与底杆连续圆滑衔接。下方保留待办清单、添加行、速记框、进度条和底部三个操作按钮。
-
-当前进行项控制整窗配色：L1 绿、L2 黄、L3 红；L4 保留紫色并亮红灯，无进行项恢复绿色。完成勾始终为绿色。最小化后可从任务栏恢复，Esc 继续支持折叠。
-
-- **一对话一窗口**：数据按对话隔离，同时开几个对话就有几个记事本，各写各的，互不串号。桌面最多同时 4 个，第 5 个会淘汰最久没动静的
-- **状态机**：单击左侧圆点循环切换 `待办 → 进行中 → 完成`，全局只允许一个「进行中」，一眼看出做到哪一步。AI 侧 `done` / `do` 命令同样受此约束
-- **双向同步**：AI 改数据文件，窗口 600ms 内刷新；你在窗口里勾选、改文字、拖动排序、写速记，AI 下一轮 `list` 就能读到真实状态
-- **随手改**：双击条目内联改名（回车保存，清空即删）；按住文字上下拖动排序；右键条目标记完成 / 退回 / 编辑 / 复制 / 删除，右键空白复制全部 / 清空已完成 / 重置
-- **长条目自动换行**：行高按文字实测，写多长都看全；待办多了出现滚动条（自绘深色），滚到底最后一行完整可见
-- **AI 写入**：`goal` 设目标，`add` / `addmany` 加待办（批量时首个自动设为进行中），`done` / `do` / `todo` 改状态，`note` 写速记
-- **一屏掌控**：`Esc` 收成一条标题栏；`Ctrl` + `+` / `-` / `0` 调字号（0.8×–1.8×）；拖右边缘 / 底边 / 右下角改尺寸；位置、尺寸、折叠状态、字号都记住
-- **一键复制**：把清单导成 `[ ] / [>] / [x]` 纯文本，直接贴回对话
+**当前界面能力**：规划页展示任务状态、分级、进度和速记；快捷命令页管理常用指令。窗口置顶，可调整大小、折叠和缩放；规划数据按对话隔离，快捷命令按用户共享。
 
 命令示例：
 
 ```powershell
-$np = Resolve-Path '.\skills\chat-notepad\scripts\np.ps1' # 仓库开发模式
-& $np open -Title "排查启动崩溃"   # 开窗，标题即对话主题
+$np = Join-Path $env:LOCALAPPDATA 'ChatNotepad\chat-notepad.cmd'
+& $np open --title "排查启动崩溃" # 开窗，标题即对话主题
 & $np goal "排查启动崩溃"         # 设目标
 & $np addmany @'
 复现问题
@@ -71,16 +62,14 @@ GOAL: 排查启动崩溃
 PROGRESS: 1/3
 ```
 
-## 功能二：快捷命令
+## 快捷命令
 
 多轮对话或重开对话后，总有几条指令要重复发给 AI。把它们在窗口里收藏，用的时候点一下直接进对话输入框，不用重新打字。
 
-- **顶部 Tab 切换**：「规划 / 待办」与「快捷命令」两页，窗口里点一下即切；AI 侧用 `tab quick` / `tab plan`
-- **收藏**：在页2 输入框按 `标签|指令` 格式输入，Enter 保存（指令可多行，Shift+Enter 换行）；AI 侧用 `qcmd-add "标签|指令"`
-- **一键送入**：点行首 ▶，指令直接粘贴进 Codex / ChatGPT 桌面对话输入框（**只粘贴、不发送**，确认后自己回车）。找不到窗口或置前失败时，文本留在剪贴板并提示手动 Ctrl+V，不误触别的输入框
-- **个人习惯绑定**：收藏落在 `%USERPROFILE%\.codex\chat-notepad\quickcommands.json`，用户级全局一份，跨对话、跨重启都在，不受 `clear` 影响；首次运行会迁移旧 `.workbuddy` 收藏
-- **使用历史**：每条记录使用次数和最近使用时间，用得越多排得越前（热词置顶），同次数保持收藏顺序
-- **随手管理**：双击指令文字编辑，右键改标签 / 删除；AI 侧 `qcmd-list` / `qcmd` / `qcmd-paste` / `qcmd-rm`
+- **页面切换**：规划页与快捷命令页可在窗口内切换；CLI 支持 `tab quick` / `tab plan`。
+- **收藏管理**：通过 `qcmd-add` 添加 `标签|指令`，用 `qcmd-list` 查看，`qcmd-rm` 删除。
+- **粘贴指令**：`qcmd-paste` 或界面操作会尝试将文本粘贴到已打开的对话窗口，但不会发送；目标不可用时文本仍保留在剪贴板。
+- **用户级保存**：收藏存储在 `%USERPROFILE%\.codex\chat-notepad\quickcommands.json`，跨对话共享。
 
 命令示例：
 
@@ -94,9 +83,11 @@ PROGRESS: 1/3
 
 ## Plugin 结构
 
-根目录 `plugin.json` 是 Agent Plugins 可移植清单，Codex 也可使用 `.codex-plugin/plugin.json` 兼容清单。两者共同声明这是一个仅桌面可用的 Plugin；宿主从 `skills/` 发现内置 Skill。窗口程序与参考资料跟随 Skill 一起打包，因此 Skill 被加载后可以使用相对路径稳定定位运行入口。
+根目录 `plugin.json` 是 Agent Plugins 可移植清单，Codex 也可使用 `.codex-plugin/plugin.json` 兼容清单。宿主从 `skills/` 发现 Skill；Windows 桌面运行时通过单独的便携 ZIP 分发，安装后 Skill 调用稳定启动器。
 
 ## 安装
+
+Plugin 安装会提供 Skill；桌面运行时是独立的 Windows 便携 ZIP，需要单独构建或获取 Release 并运行包内的 `install_portable.ps1`。完成后 Skill 通过稳定启动器打开窗口。
 
 ### 方式一：从 GitHub Marketplace 安装
 
@@ -147,10 +138,10 @@ chat-notepad/
 
 ### 不装技能也能用
 
-只想用窗口、不需要 AI 联动：
+只想用窗口、不需要 AI 联动，先安装 Windows 便携包，再运行：
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File ".\chat-notepad\skills\chat-notepad\scripts\np.ps1" open
+& "$env:LOCALAPPDATA\ChatNotepad\chat-notepad.cmd" open
 ```
 
 ## 用法
@@ -165,20 +156,14 @@ Codex 会拉起窗口，把当前任务的目标和步骤写进去；每完成�
 
 | 操作 | 效果 |
 |---|---|
-| 点左侧圆点 | 待办 → 进行中 → 完成 循环切换 |
-| 双击文字 / 右键「编辑文字」 | 内联改名，回车保存，清空即删除该条 |
-| 按住文字上下拖 | 调整顺序，松手生效 |
-| 右键条目 | 标记完成 / 退回待办 / 编辑 / 复制这一行 / 删除 |
-| 右键空白 | 复制全部 / 清空已完成 / 重置 |
-| 滚轮 / 拖右侧滑块 / 点轨道 | 滚动列表（自绘深色滚动条） |
-| 点顶部「快捷命令」 | 切到页2；输入 `标签\|指令` 后 Enter 收藏 |
-| 页2 点 ▶ | 记录使用次数并把指令粘贴到对话输入框（不发送） |
-| 页2 双击文字 / 右键 | 编辑指令、改标签、删除 |
-| 拖右边缘、底边、右下角 | 改窗口尺寸 |
-| `Ctrl` + `+` / `-` / `0` | 字号放大 / 缩小 / 恢复 |
+| 在底部输入框输入后回车，或点“+” | 添加顶层规划 |
+| 单击待办行 | 设为进行中 |
+| 双击待办行 | 标记完成并保持该行选中 |
+| 拖动待办行 | 调整顺序 |
+| 点行尾删除按钮 | 删除待办 |
+| 右键待办行 | 无右键菜单 |
+| `sub` / `submany` / `level` CLI 命令 | 新增二级待办、调整分级 |
 | `Esc` | 折叠 / 展开 |
-
-单击条目文字不切状态，只有左侧圆点切 —— 这样双击才能安全进入编辑。
 
 ## 数据存放
 
@@ -196,16 +181,15 @@ Codex 中优先使用 `CODEX_THREAD_ID` / `CODEX_SESSION_ID`。没有会话 ID �
 
 ## 环境要求
 
-- **Windows 10 / 11**（依赖 WinForms 与 WMI，不支持 macOS / Linux）
-- Windows PowerShell 5.0+ 或 PowerShell 7+
-- Codex 本地桌面执行器（Plugin 清单已标记 `requires_local_executor`）
-- 无需第三方依赖
+- **Windows 10 / 11**；当前桌面运行时不支持 macOS / Linux。
+- 使用便携包时无需单独安装 Python；源码开发需要 Python 3.10+、项目依赖和 Windows PowerShell。
+- 通过 Plugin 使用 Skill 时，需要 Codex 本地桌面执行器（Plugin 清单已标记 `requires_local_executor`）。
 
 ## 已知限制
 
 - 靠 600ms 轮询感知外部改动，不是毫秒级
 - 编辑条目或拖动排序时，外部改动会延后到停手后才同步
-- 同一份数据只允许一个窗口；桌面最多同时 4 个窗口（每个对话一个），第 5 个会淘汰最久没活动的那个
+- 同一份数据只允许一个窗口；不同会话可以各自开窗，目前没有固定窗口数上限
 - 快捷命令送入对话靠 UI Automation 聚焦与模拟 Ctrl+V；多个 Codex / ChatGPT 桌面窗口并存时取首个可用主窗口
 - 界面状态（位置 / 尺寸 / 折叠 / 字号）按数据文件分别记忆
 
@@ -236,11 +220,12 @@ Codex 中优先使用 `CODEX_THREAD_ID` / `CODEX_SESSION_ID`。没有会话 ID �
 ## 开发
 
 ```powershell
-# 直接跑
-powershell -NoProfile -ExecutionPolicy Bypass -File skills/chat-notepad/scripts/np.ps1 open
+# 安装源码开发依赖后，在仓库根目录运行
+.venv\Scripts\chat-notepad.exe open --title "开发预览"
+.venv\Scripts\python.exe -m unittest discover -s tests
 ```
 
-改完 `skills/chat-notepad/scripts/*.ps1` 后务必确认入口脚本仍是 **UTF-8 with BOM** —— PowerShell 5.1 读无 BOM 的 UTF-8 会把中文解析成乱码。CI 里也有这项检查。
+桌面 QML 代码位于 `src/chat_notepad/qml/`；Python CLI 与窗口服务位于 `src/chat_notepad/`。
 
 ## License
 

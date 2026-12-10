@@ -49,7 +49,6 @@ ColumnLayout {
             required property string status
             required property int level
             required property string parentId
-            property bool editing: false
             property var levelColors: ["#48c661", "#e6c653", "#f0846b", "#f0846b"]
 
             width: taskList.width - (taskRow.parentId ? 20 : 0)
@@ -58,8 +57,7 @@ ColumnLayout {
                 40,
                 rowText.implicitHeight + 12,
                 statusIndicator.implicitHeight + 8,
-                removeButton.implicitHeight + 8,
-                taskRow.editing ? taskEdit.implicitHeight + 8 : 0
+                removeButton.implicitHeight + 8
             )
             radius: 2
             color: taskRow.status === "doing" ? "#262b36" : "transparent"
@@ -105,7 +103,6 @@ ColumnLayout {
                 //具体待办内容
                 Label {
                     id: rowText
-                    visible: !taskRow.editing
                     Layout.fillWidth: true
                     text: taskRow.text
                     color: taskRow.status === "done" ? "#70767f" : taskRow.levelColors[taskRow.level - 1]
@@ -127,61 +124,17 @@ ColumnLayout {
                     ToolTip.text: "删除待办"
                     background: Rectangle { color: "transparent" }
                 }
-                TextField {
-                    id: taskEdit
-                    visible: taskRow.editing
-                    Layout.fillWidth: true
-                    Layout.alignment: Qt.AlignVCenter
-                    text: taskRow.text
-                    onAccepted: {
-                        page.modelBridge.setTaskText(taskRow.taskId, text)
-                        taskRow.editing = false
-                    }
-                    Keys.onEscapePressed: taskRow.editing = false
-                }
             }
             TapHandler {
                 acceptedButtons: Qt.LeftButton
                 onTapped: {
-                    if (!taskRow.editing) {
-                        taskList.currentIndex = taskRow.index
-                        page.modelBridge.setStatus(taskRow.taskId, "doing")
-                    }
+                    taskList.currentIndex = taskRow.index
+                    page.modelBridge.setStatus(taskRow.taskId, "doing")
                 }
                 onDoubleTapped: {
-                    if (!taskRow.editing) {
-                        taskList.currentIndex = taskRow.index
-                        page.modelBridge.setStatus(taskRow.taskId, "done")
-                    }
+                    taskList.currentIndex = taskRow.index
+                    page.modelBridge.setStatus(taskRow.taskId, "done")
                 }
-            }
-            TapHandler { acceptedButtons: Qt.RightButton; onTapped: rowMenu.popup() }
-            Menu {
-                id: rowMenu
-                MenuItem { text: "编辑文字"; onTriggered: taskRow.startEditing() }
-                MenuItem {
-                    text: "添加子项"
-                    enabled: !taskRow.parentId
-                    onTriggered: {
-                        subtaskDialog.parentId = taskRow.taskId
-                        subtaskDialog.open()
-                    }
-                }
-                MenuItem { text: "完成"; onTriggered: page.modelBridge.setStatus(taskRow.taskId, "done") }
-                MenuItem { text: "退回待办"; onTriggered: page.modelBridge.setStatus(taskRow.taskId, "todo") }
-                Menu {
-                    title: "设置分级"
-                    Repeater {
-                        model: ["一般", "中度", "核心", "重构"]
-                        delegate: MenuItem {
-                            required property int index
-                            required property string modelData
-                            text: modelData
-                            onTriggered: page.modelBridge.setLevel(taskRow.taskId, index + 1)
-                        }
-                    }
-                }
-                MenuItem { text: "删除"; onTriggered: page.modelBridge.removeTask(taskRow.taskId) }
             }
             Drag.source: taskRow
             Drag.active: reorderHandler.active
@@ -193,13 +146,6 @@ ColumnLayout {
                     if (drop.source && drop.source.taskId)
                         page.modelBridge.moveTask(drop.source.taskId, taskRow.taskId)
                 }
-            }
-
-            function startEditing() {
-                taskEdit.text = taskRow.text
-                taskRow.editing = true
-                taskEdit.forceActiveFocus()
-                taskEdit.selectAll()
             }
         }
         Label {
@@ -286,23 +232,6 @@ ColumnLayout {
             }
         }
         Label { text: "Ctrl +/- 字号"; color: "#70767f"; font.pixelSize: 10 * page.fontZoom }
-    }
-
-    Dialog {
-        id: subtaskDialog
-        property string parentId: ""
-        title: "添加二级待办"
-        standardButtons: Dialog.Ok | Dialog.Cancel
-        modal: true
-        anchors.centerIn: Overlay.overlay
-        width: Math.min(360, page.width - 48)
-        contentItem: TextField {
-            id: subtaskText
-            placeholderText: "输入子任务"
-            onAccepted: subtaskDialog.accept()
-        }
-        onOpened: { subtaskText.clear(); subtaskText.forceActiveFocus() }
-        onAccepted: page.modelBridge.addSubtask(parentId, subtaskText.text)
     }
 
     Timer {

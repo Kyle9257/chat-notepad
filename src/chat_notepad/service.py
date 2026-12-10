@@ -295,12 +295,19 @@ class NotepadService:
                 if self.session:
                     env["CODEX_THREAD_ID"] = self.session
                 gui_executable = sys.executable
-                if os.name == "nt" and gui_executable.lower().endswith("python.exe"):
-                    pythonw = str(Path(gui_executable).with_name("pythonw.exe"))
-                    if Path(pythonw).exists():
-                        gui_executable = pythonw
+                if getattr(sys, "frozen", False):
+                    gui_command = [gui_executable, "gui", "--data", str(self.path), "--session", self.session]
+                else:
+                    if os.name == "nt" and gui_executable.lower().endswith("python.exe"):
+                        pythonw = str(Path(gui_executable).with_name("pythonw.exe"))
+                        if Path(pythonw).exists():
+                            gui_executable = pythonw
+                    gui_command = [
+                        gui_executable, "-m", "chat_notepad", "gui",
+                        "--data", str(self.path), "--session", self.session,
+                    ]
                 proc = subprocess.Popen(
-                    [gui_executable, "-m", "chat_notepad", "gui", "--data", str(self.path), "--session", self.session],
+                    gui_command,
                     cwd=Path.cwd(),
                     stdin=subprocess.DEVNULL,
                     stdout=subprocess.DEVNULL,

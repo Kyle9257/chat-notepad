@@ -9,6 +9,9 @@ description = "Python and Qt Quick desktop companion for Codex conversations"
 requires-python = ">=3.10"
 dependencies = ["PySide6-Essentials>=6.7,<7"]
 
+[project.optional-dependencies]
+build = ["pyinstaller>=6.16"]
+
 [project.scripts]
 chat-notepad = "chat_notepad.cli:main"
 

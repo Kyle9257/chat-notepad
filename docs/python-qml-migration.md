@@ -9,7 +9,7 @@ The migration branch is `codex/python-qml-migration`. Python and Qt Quick replac
 - `src/chat_notepad/qml/Main.qml` owns window state and shared shortcuts; `WindowHeader.qml`, `TaskPage.qml`, `QuickCommandsPage.qml`, and `WindowChrome.qml` split the header, task view, quick-command view, and window chrome.
 - `QAbstractListModel` exposes task rows to QML.
 - The existing JSON formats remain the compatibility contract.
-- The eventual Windows package will bundle a Python runtime and PySide6 so users do not need a system Python installation.
+- The Windows onedir package bundles the Python runtime and PySide6 so users do not need a system Python installation.
 
 ## Stage 1: data contract
 
@@ -21,13 +21,19 @@ The migration branch is `codex/python-qml-migration`. Python and Qt Quick replac
 ## Stage 2: Python CLI and Qt Quick shell
 
 - Added a Python task service and CLI for opening and closing the window, listing nested tasks, setting title and goal, adding and removing tasks, changing task levels and statuses, editing notes, and clearing completed or all tasks.
-- Added a PySide6 Essentials `QAbstractListModel` and a QML always-on-top window matching the prior two-page layout, with task progress, status and level controls, nested tasks, notes, quick commands, traffic-light chrome, resize grips, collapse, and zoom shortcuts.
+- Added a PySide6 Essentials `QAbstractListModel` and a QML always-on-top window matching the prior two-page layout, with task progress, status and level presentation, nested-task display, notes, quick commands, traffic-light chrome, resize grips, collapse, and zoom shortcuts. The desktop UI adds top-level tasks; nested-task creation and level changes are available through the CLI. Task rows use click/double-click and drag interactions; the right-click menu has been removed.
 - Added the `chat-notepad` console entry point and included QML and icon resources in the Python package.
-- Ported CLI operations for subtasks, levels, quick-command CRUD/use, and tab switching. Quick-command use records counts and copies command text to the clipboard.
+- Ported CLI operations for subtasks, levels, quick-command CRUD/use, and tab switching. `qcmd-use` records usage and prints command text; `qcmd-paste` and the desktop quick-command action attempt to paste into an open Codex/ChatGPT window, retaining the text on the clipboard as a fallback.
 - Added compatibility for the legacy per-window `.pos` state file and the global quick-command JSON file.
 - Kept JSON file formats unchanged so the PowerShell implementation and new Python implementation can share data.
 
+## Stage 3: Windows portable package
+
+- Added a versioned PyInstaller onedir build, portable ZIP, per-user installer, and stable command launcher. Installs live under `%LOCALAPPDATA%\ChatNotepad\versions`; upgrades retain prior versions and do not move task data.
+- The ZIP was checked for archive integrity and required files. In an isolated temporary user directory, installation, active-version update, previous-version retention, CLI argument forwarding, packaged GUI startup/window registration, and clean shutdown all passed.
+- QML startup was also checked at scale factors 1.0, 1.25, 1.5, and 2.0. These checks confirm startup, not visual layout quality.
+
 ## Remaining
 
-- Package a standalone Windows runtime and define the Skill entry point switch. The Python GUI registers its window lifecycle, the CLI supports `windows` inventory and graceful `closeall` requests, task rows can be reordered by dragging, and quick-command paste targets an open Codex/ChatGPT desktop window. Top-level tasks move with their subtasks; subtasks reorder within their parent.
-- Validate window lifecycle, saved geometry, common DPI scales, and bundled QML/icon loading before removing legacy scripts.
+- Visually inspect the packaged window on a real desktop, especially layout and clipping at common Windows DPI settings.
+- Review third-party license notices before publishing a release.
