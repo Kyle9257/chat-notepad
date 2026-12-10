@@ -1,8 +1,8 @@
 # 对话记事本
 
-![对话记事本 v2.0.0 界面截图](assets/screenshot.png)
+![对话记事本 v2.1.0 界面截图](assets/screenshot.png)
 
-面向 AI Agent 工作流的通用任务规划插件，适用于开发、排障、调研等多步骤任务。它在桌面置顶窗口中实时呈现当前目标、待办、完成状态与进度，让任务计划始终清晰可见。
+面向 AI Agent 工作流的通用任务规划插件，适用于开发、排障、调研等多步骤任务。它在桌面置顶窗口中实时呈现当前目标、待办、完成状态与进度，让任务计划始终清晰可见。同一份技能既能在 DeepSeek Harness 里使用，也能在 Codex 里使用。
 
 ## 特点
 
@@ -11,4 +11,26 @@
 - **进度清晰**：待办状态、任务等级与完成进度一目了然，便于快速掌握当前重点。
 - **随时跟进**：置顶窗口、速记和快捷命令让任务上下文在长对话中保持触手可及。
 
-**安装**：复制本网页链接，告诉 agent 安装此插件。
+## 安装
+
+插件本体（技能 + 工具）由本仓库提供；窗口来自仓库的 Windows 便携包，**仅 Windows**，需要先装好窗口，工具才能开窗。
+
+### DeepSeek Harness
+
+```sh
+dsh plugin --profile <你的 profile> add github:Kyle9257/chat-notepad
+```
+
+也可以在 **插件 → 添加插件** 里填 `github:Kyle9257/chat-notepad`。装好后会多出 `chat-notepad` 技能和 `notepad` 工具（`open` / `plan` / `add` / `sub` / `level` / `start` / `done` / `todo` / `note` / `list` / `close` / `windows`）。
+
+### Codex
+
+复制本网页链接，告诉 agent 安装此插件；技能内容与 DSH 侧共用同一份 `skills/chat-notepad`。
+
+### 窗口（便携包）
+
+1. 取 `chat-notepad-windows-x64.zip`：优先用仓库 Releases 的附件；还没有时用 `scripts\build_windows.ps1` 在本机打包。
+2. 解压后运行包内 `install_portable.ps1`，版本装进 `%LOCALAPPDATA%\ChatNotepad\versions`，并写好稳定启动器 `%LOCALAPPDATA%\ChatNotepad\chat-notepad.cmd`。
+3. 装在别处时设置 `CHAT_NOTEPAD_EXE` 指向 `chat-notepad.exe`。
+
+会话数据位于 `%LOCALAPPDATA%\ChatNotepad\data\sessions\<短码>.json`（DSH 侧）或工作区的 `.codex\chat-notepad\sessions\`（Codex 侧）。

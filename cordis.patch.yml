@@ -1,0 +1,4 @@
+# chat-notepad bundle patch：安装后由 loader 插入一行 Host 插件。
+- insert:
+    - id: chat-notepad
+      name: 'chat-notepad'

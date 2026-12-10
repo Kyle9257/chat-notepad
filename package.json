@@ -1,0 +1,52 @@
+{
+  "name": "chat-notepad",
+  "version": "2.1.0",
+  "description": "对话记事本：为每个对话开一个始终置顶的 Windows 桌面小窗，实时显示目标、待办分级与完成进度。",
+  "type": "module",
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./assets/icon-512.png"
+  },
+  "icon": "./assets/icon-512.png",
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "engines": {
+    "dsh": ">=0.2.2-rc.5 <0.3.0",
+    "node": ">=20"
+  },
+  "files": [
+    "index.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "skills/chat-notepad/SKILL.md",
+    "skills/chat-notepad/references/*.md",
+    "assets/icon-512.png",
+    "assets/screenshot.png",
+    "screenshots.json",
+    "README.md",
+    "LICENSE"
+  ],
+  "keywords": [
+    "dsh-plugin",
+    "deepseek-harness",
+    "notepad",
+    "task-tracking",
+    "windows",
+    "pyside6"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Kyle9257/chat-notepad.git"
+  },
+  "homepage": "https://github.com/Kyle9257/chat-notepad",
+  "author": {
+    "name": "Kyle"
+  },
+  "license": "MIT"
+}

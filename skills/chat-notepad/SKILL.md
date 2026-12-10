@@ -1,31 +1,23 @@
 ---
 name: chat-notepad
-description: 对话记事本 —— 在对话旁弹出一个始终置顶、可拖动的 Windows 桌面小窗，实时展示目标、待办清单与完成进度，避免长对话中步骤被消息淹没。当用户说"开启记事本/打开对话记事本/弹出记事本"、抱怨"步骤太多记不住/消息刷过去了/要往上翻"、要求"把待办列出来盯着/记录当前规划/显示做到哪一步"，或任务拆出多步（≥4 步、跨多轮、多文件改造）需要盯进度时主动开启。支持任务四级分级（一般/中度/核心/重构）按颜色标注风险。每个对话自动拥有独立窗口与独立数据，多对话并行时互不干扰；本技能会启动独立的桌面悬浮窗（非浏览器页面），并在整个对话过程中与 AI 双向同步进度。
+description: 对话记事本 —— 在对话旁弹出一个始终置顶、可拖动的 Windows 桌面小窗，实时展示目标、待办清单与完成进度，避免长对话中步骤被消息淹没。当用户说"开启记事本/打开对话记事本/弹出记事本"、抱怨"步骤太多记不住/消息刷过去了/要往上翻"，要求"把待办列出来盯着/记录当前规划/显示做到哪一步"，或任务拆出多步（≥4 步、跨多轮、多文件改造）需要盯进度时主动开启。支持任务四级分级（一般/中度/核心/重构）按颜色标注风险。每个对话自动拥有独立窗口与独立数据，多对话并行时互不干扰；本技能会启动独立的桌面悬浮窗（非浏览器页面），并在整个对话过程中与 AI 双向同步进度。
 license: MIT
 metadata:
-  version: "2.0.0"
+  version: "2.1.0"
   author: "Kyle"
 ---
 
 # 对话记事本
 
-桌面窗口由 **Python + PySide6 + Qt Quick/QML** 实现。先安装 Windows 便携包，再通过 `%LOCALAPPDATA%\ChatNotepad\chat-notepad.cmd` 调用；源码开发环境使用 `.venv\Scripts\chat-notepad.exe`。
+桌面窗口由 **Python + PySide6 + Qt Quick/QML** 实现，随仓库的 Windows 便携包发布，**仅 Windows**。
 
-便携包通过仓库的 `scripts\build_windows.ps1` 构建。用户解压后运行包内的 `install_portable.ps1`，安装器会将版本放入 `%LOCALAPPDATA%\ChatNotepad\versions`，保留旧版本并更新稳定启动器；任务数据不会迁移或覆盖。若 ZIP 归档阶段失败，可运行 `scripts\build_windows.ps1 -ArchiveOnly` 重试。源码开发环境先在仓库根目录执行 `python -m venv .venv` 和 `.venv\Scripts\python -m pip install -e .`。
-
-```text
-$np = Join-Path $env:LOCALAPPDATA 'ChatNotepad\chat-notepad.cmd'
-& $np open --title "当前对话主题"
-& $np goal "本轮任务目标"
-& $np add "!! 核心任务"
-& $np list
-```
+在 DeepSeek Harness 里，所有操作都走 `notepad` 工具；在 Codex 等其他 host 里，同一份能力由 `%LOCALAPPDATA%\ChatNotepad\chat-notepad.cmd` 命令行提供（见文末「没有 notepad 工具时」）。
 
 ## 它是什么
 
-桌面窗口使用 **Python + PySide6 + Qt Quick/QML**，任务列表通过 `QAbstractListModel` 提供给 QML，命令端和窗口共享 JSON 数据格式。窗口可添加顶层规划、查看嵌套待办、更新状态、拖动排序和记录速记；二级待办新增与级别调整通过 CLI 完成，界面不提供右键菜单。快捷命令会尝试粘贴到已打开的 Codex/ChatGPT 窗口；若目标不可用，文本仍保留在剪贴板。Windows 便携包包含独立运行时；旧版 PowerShell + WinForms 文件仅作兼容参考。
+窗口是一个始终置顶的独立小窗，显示一条目标、一张带风险分级的待办清单、完成进度和速记。窗口里用户可以直接点选、拖动、删除条目，改动会写回同一份 JSON；你每次 `list` 读到的就是文件里的真实状态。
 
-**每个对话一个独立窗口**：数据文件按对话隔离，标题取对话主题，窗口右上角还有一枚归属短码（如 `#a1b2`）和对应颜色。同时开几个对话就有几个记事本，各写各的，不会串。
+**每个对话一个独立窗口**：会话身份由宿主提供，你不需要传任何 id，也串不到别的对话去。窗口右上角有一枚归属短码（如 `#a1b2`）。
 
 **不要用 HTML 页面或浏览器预览替代本技能**，它的核心价值就是常驻桌面的原生悬浮窗。
 
@@ -46,40 +38,53 @@ $np = Join-Path $env:LOCALAPPDATA 'ChatNotepad\chat-notepad.cmd'
 
 ### 用户明说（直接开启，无需反问）
 
-- "开启记事本" / "打开对话记事本" / "弹个记事本"
-- "步骤太多"、"消息刷过去了"、"要往上翻才看得到"、"记不住做到哪了"
+- “开启记事本” / “打开对话记事本” / “弹个记事本”
+- “步骤太多”、“消息刷过去了”、“要往上翻才看得到”、“记不住做到哪了”
 - 用户已在用记事本聊后续（窗口开着就继续用，不要重复开）
 
 ## 硬性纪律
 
-1. **一个对话一个窗口**。归属由会话 ID 自动推导，你不需要传任何 ID，也串不到别的对话去。同一对话重复 `open` 返回 `ALREADY_RUNNING`，不会开第二个。
-2. **写规划时必须逐条判级**。`addmany` 每一行都先判是 1 / 2 / 3 / 4 级，2 级以上带行首 `!` / `!!` / `!!!`。整张清单全绿 = 没分级 = 用户看不出风险，等于白标。
-3. **每完成一步立刻同步**，禁止攒到最后一次性更新。更新 = `done <n>` + `do <n+1>`。
+1. **一个对话一个窗口**。`open` 自带会话身份，同一对话重复开窗返回 `ALREADY_RUNNING`，不会开第二个。
+2. **写规划时必须逐条判级**。`plan` 的每条待办都先判是 1 / 2 / 3 / 4 级，2 级以上带行首 `!` / `!!` / `!!!`。整张清单全绿 = 没分级 = 用户看不出风险，等于白标。
+3. **每完成一步立刻同步**，禁止攒到最后一次性更新。更新 = `done` 当前项 + `start` 下一项。
 4. **每次回复用户前，若记事本在运行，先 `list` 一次**。用户在窗口里手动勾过的项以文件为准，不要凭对话记忆判断进度。
-5. **全局只允许一个 `doing`**。`do` 命令会自动把其它 doing 降回 todo。
-6. **只关自己的窗口**。`close` 只影响当前对话，不要用 `closeall` 去清别的对话（那是用户明确要求时才用的）。
-7. 任务结束或用户说"关掉"时，执行 `close`。
+5. **全局只允许一个进行中项**。`start` 会自动把其它进行中项降回待办。
+6. **只关自己的窗口**。`close` 只影响当前对话；`windows` 是只读盘点，不要用它去关别人的窗口。
+7. 任务结束或用户说“关掉”时，执行 `close`。
 
 ## 快速开始
 
-安装便携包后，用稳定启动器操作：
-
-```powershell
-$np = Join-Path $env:LOCALAPPDATA 'ChatNotepad\chat-notepad.cmd'
-& $np open --title "当前对话主题"
-& $np goal "本轮任务目标"
-& $np addmany @'
-!! 先完成核心实现
-! 验证界面
-'@
-& $np list
+```text
+notepad  action=open   title="当前对话主题"
+notepad  action=plan   goal="排查登录接口超时"  tasks=["!! 定位超时发生在哪一层", "! 修复连接池未释放", "回归测试"]
+notepad  action=done   target=1
+notepad  action=start  target=2
+notepad  action=list
+notepad  action=close
 ```
 
-源码开发时，先安装 `.[build]` 依赖，再运行 `scripts\build_windows.ps1` 创建便携包；在仓库中运行 CLI 可使用 `.venv\Scripts\chat-notepad.exe`。CLI 支持 `open`、`close`、`closeall`、`windows`、`list`、`goal`、`title`、`add`、`addmany`、`sub`、`submany`、`level`、`do`、`done`、`todo`、`rm`、`clear-done`、`note`、`clear`、`tab`、`qcmd-list`、`qcmd-add`、`qcmd-use`、`qcmd-paste` 和 `qcmd-rm`。桌面端粘贴依赖目标窗口处于可用状态；失败时命令文本仍保留在剪贴板。
+`target` 用 6 位 id（稳定）或一级序号（会随顺序变化）。
+
+## 动作表
+
+| 动作 | 作用 | 必填参数 |
+|---|---|---|
+| `open` | 开窗（同一对话已开则返回 `ALREADY_RUNNING`） | `title` 可选 |
+| `plan` | 写目标 + 追加整张清单 | `goal` 和/或 `tasks` |
+| `add` | 追加一条顶层待办 | `text` |
+| `sub` | 给某条顶层待办加二级子项 | `target` + `text` |
+| `level` | 事后改分级 | `target` + `level` |
+| `start` | 设为进行中（其它进行中项自动退回待办） | `target` |
+| `done` | 标记完成 | `target` |
+| `todo` | 退回待办 | `target` |
+| `note` | 覆盖速记（`text` 以 `+` 开头则追加一行） | `text` |
+| `list` | 读目标、清单、进度、会话与数据路径 | — |
+| `close` | 关掉本对话的窗口 | — |
+| `windows` | 盘点所有已登记窗口（只读） | — |
 
 ## 任务分级（写规划时必须逐条标）
 
-**这是纪律，不是可选装饰。** `addmany` 的每一行都要先判级再写，没有前缀等于默认 1 级——整张清单全绿说明你跳过了这一步，用户看不出哪一步有风险。
+**这是纪律，不是可选装饰。** `plan` 的每条待办都要先判级再写，没有前缀等于默认 1 级——整张清单全绿说明你跳过了这一步，用户看不出哪一步有风险。
 
 | 前缀 | 级别 | 颜色 | 判定标准 | AI 行为约定 |
 |---|---|---|---|---|
@@ -92,15 +97,15 @@ $np = Join-Path $env:LOCALAPPDATA 'ChatNotepad\chat-notepad.cmd'
 
 一条 7 步的规划里出现 2–3 个 `!`、1–2 个 `!!` 是正常的；全是 1 级或全是 `!!!` 都说明没认真判。
 
-- 事后改级用 `& $np level <id|一级序号> <1-4>`；`list` 输出里 2 级以上带 `!` 前缀标记。
-- 等级 ≥3 的项进入 doing 之前，先在对话里征得用户同意，这是纪律不是建议。
+- 事后改级用 `level`；`list` 输出里 2 级以上带 `!` 前缀标记。
+- 等级 ≥3 的项进入进行中之前，先在对话里征得用户同意，这是纪律不是建议。
 
 ## 工作流
 
 每轮都照这个节拍走，不要跳步：
 
-1. 开始时 `goal` + `addmany` 把规划写进去，**每行按风险带 `!` / `!!` / `!!!` 前缀**
-2. 每干完一步：`done <刚完成的序号>`，紧接着 `do <下一项的序号>`
+1. 开始时 `open`，再用 `plan` 把目标和规划写进去，**每行按风险带 `!` / `!!` / `!!!` 前缀**
+2. 每干完一步：`done` 刚完成的项，紧接着 `start` 下一项
 3. 回复用户前 `list`，确认文件里的真实状态
 4. 全部结束后 `close`
 
@@ -116,7 +121,7 @@ GOAL: 排查登录接口超时
 PROGRESS: 1/5
 SESSION: d9245d6c-...
 TITLE: 修复登录超时
-DATA: C:\workspace\.codex\chat-notepad\sessions\d9245d6c.json
+DATA: C:\Users\...\AppData\Local\ChatNotepad\data\sessions\d9245d6c.json
 ```
 
 ## 窗口里用户能动什么
@@ -131,7 +136,7 @@ DATA: C:\workspace\.codex\chat-notepad\sessions\d9245d6c.json
 | 拖动待办行 | 调整顺序 |
 | 点行尾删除按钮 | 删除待办 |
 | 右键待办行 | 不提供右键菜单 |
-| `sub` / `submany` / `level` CLI 命令 | 新增二级待办、调整分级 |
+| `sub` / `level` 动作 | 新增二级待办、调整分级 |
 | 拖右边缘 / 底边 / 右下角 | 改窗口尺寸 |
 | `Ctrl` + `+` / `-` / `0` | 放大、缩小、恢复字号（0.8×–1.8×） |
 | `Esc` | 折叠 / 展开 |
@@ -141,47 +146,54 @@ DATA: C:\workspace\.codex\chat-notepad\sessions\d9245d6c.json
 
 ## 输出约定
 
-- 进度靠**窗口**呈现，正文里不要复述整张清单，最多一句"第 2 步进行中，还剩 1 步"。
+- 进度靠**窗口**呈现，正文里不要复述整张清单，最多一句“第 2 步进行中，还剩 1 步”。
 - 引用条目用序号或 6 位 id（`3803a6`）。序号随列表顺序变化，id 稳定，跨轮次引用 id 更稳。
 - 不要在正文里贴 `list` 的完整原始输出，用户已经能看见窗口。
 - 用户手动勾过的项以 `list` 结果为准，与对话记录冲突时不辩解，按文件状态继续。
 
-## 快捷命令（AI 侧）
-
-```powershell
-& $np qcmd-list                 # 列出全部收藏（含 id / 使用次数）
-& $np qcmd-add "标签|指令文本"   # 新增，指令可多行
-& $np qcmd-use <id|序号>        # 记录一次使用并输出指令原文，AI 可直接照做
-& $np qcmd <id|序号>            # qcmd-use 的简写
-& $np qcmd-paste <id|序号>      # 记录使用并把指令粘贴进 Codex 对话输入框
-& $np qcmd-rm <id|序号>         # 删除
-& $np tab quick                 # 让窗口切到快捷命令页（plan 切回页1）
-```
-
 ## 平台与限制
 
-- **仅 Windows**。窗口运行于本机 Qt Quick 桌面环境；macOS / Linux 当前不支持。
-- 同一数据文件只允许一个窗口。多会话窗口分别登记；目前没有旧版 WinForms 的四窗口上限与自动淘汰行为。
+- **仅 Windows**。窗口运行于本机 Qt Quick 桌面环境；macOS / Linux 当前不支持，工具会直接返回说明。
+- **需要先安装便携包**。窗口不是网页，也不是插件自带的二进制；没有安装时工具返回安装步骤，不会假装开窗成功。
+- 同一数据文件只允许一个窗口。多会话窗口分别登记。
 - 靠约 500–600ms 轮询同步，不是毫秒级实时。
 - 用户正在编辑某条文字或拖动排序时，窗口会暂停接受外部改动，停手后才同步。此时你写入的改动不会丢，只是延后生效。
-- **多对话并存**：数据按对话分开；用户也可以点窗口右上角 `×`，或让你执行 `close`（只关当前窗口）/ `closeall`（关闭所有已登记窗口）。
-- **没有会话 ID 时退回单文件行为**：Codex 中优先读取 `CODEX_THREAD_ID` / `CODEX_SESSION_ID`；普通终端拿不到会话 ID 时，一个工作区一个 `notepad.json`、一个窗口，便于脚本化测试。
+- **多对话并存**：数据按会话分开；用户也可以点窗口右上角 `×`，或让你执行 `close`。
 
 ## 失败时怎么办
 
 | 症状 | 处置 |
 |---|---|
-| `open` 没反应、窗口没出现 | 确认便携包已安装，运行 `%LOCALAPPDATA%\ChatNotepad\chat-notepad.cmd --help` 验证启动器，再检查 CLI 输出 |
-| 报 `ALREADY_RUNNING` | 正常，**本对话**的窗口已在跑；直接继续 `list` / `goal` / `addmany` |
-| 两个窗口的数据串了 | 运行 `windows` 查看短码和数据路径；每个会话数据应位于各自的会话文件中 |
+| 工具返回“没找到 Chat Notepad 桌面程序” | 这是没装便携包，不是插件坏了；把工具给的安装步骤转告用户，装完再试 |
+| `open` 返回 `ALREADY_RUNNING` | 正常，**本对话**的窗口已在跑；直接继续 `plan` / `list` |
+| 两个窗口的数据串了 | 用 `windows` 看短码和数据路径；每个会话应在各自的数据文件里 |
 | 命令报错但窗口正常 | 以窗口和 `list` 为准，命令失败不必重开窗口 |
-| 窗口卡死、改不动 | `& $np close` 后重新 `open` |
+| 窗口卡死、改不动 | `close` 后重新 `open` |
+| 非 Windows 宿主 | 工具会明确拒绝；不要改用网页或截图来“模拟”窗口 |
 
 **任何情况下都不要伪造进度**。改动没验证就说完成了，用户看窗口一眼就会发现不一致。
+
+## 没有 notepad 工具时（Codex 等其他 host）
+
+同一个便携包也提供命令行，参数与上面的动作一一对应：
+
+```powershell
+$np = Join-Path $env:LOCALAPPDATA 'ChatNotepad\chat-notepad.cmd'
+& $np open --title "当前对话主题"
+& $np goal "本轮任务目标"
+& $np addmany @'
+!! 先完成核心实现
+! 验证界面
+'@
+& $np list
+```
+
+命令名对照：`open` / `goal` + `addmany`（= `plan`）/ `add` / `sub` / `level` / `do`（= `start`）/ `done` / `todo` / `note` / `list` / `close` / `windows`。
+Codex 里会话身份优先读 `CODEX_THREAD_ID` / `CODEX_SESSION_ID`；DeepSeek Harness 里由 `notepad` 工具传入。
 
 ## 参考资料（按需加载，不要一次全读）
 
 | 文件 | 内容 |
 |---|---|
-| `references/commands.md` | 完整命令表、`list` 输出、数据文件 JSON 格式、序号与 id 的区别 |
-| `references/troubleshooting.md` | 兼容版 PowerShell 实现的历史排障资料；不适用于 Python/QML 运行时 |
+| `references/commands.md` | 动作与命令行的完整对照、`list` 输出、数据文件 JSON 格式、序号与 id 的区别 |
+| `references/troubleshooting.md` | 便携包安装、窗口锁、数据路径的排障清单 |

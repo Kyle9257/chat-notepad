@@ -1,7 +1,7 @@
 {
   "name": "chat-notepad",
-  "version": "2.0.0",
-  "description": "Keep a native Windows task notepad beside Codex conversations, with live goals, checklists, progress, notes, and reusable commands.",
+  "version": "2.1.0",
+  "description": "Keep a native Windows task notepad beside AI agent conversations, with live goals, checklists, progress, notes, and reusable commands.",
   "author": {
     "name": "Kyle"
   },
@@ -10,6 +10,7 @@
   "license": "MIT",
   "keywords": [
     "codex",
+    "deepseek-harness",
     "productivity",
     "task-tracking",
     "notepad",

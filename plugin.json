@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "chat-notepad",
-  "version": "2.0.0",
-  "description": "Keep a native Windows task notepad beside Codex conversations, with live goals, checklists, progress, notes, and reusable commands.",
+  "version": "2.1.0",
+  "description": "Keep a native Windows task notepad beside AI agent conversations, with live goals, checklists, progress, notes, and reusable commands.",
   "author": {
     "name": "Kyle"
   },
@@ -11,6 +11,8 @@
   "license": "MIT",
   "keywords": [
     "codex",
+    "deepseek-harness",
+    "dsh-plugin",
     "productivity",
     "task-tracking",
     "notepad",
@@ -25,7 +27,7 @@
       "interface": {
         "displayName": "Conversation Notepad",
         "shortDescription": "Track tasks in a Python and Qt Quick window",
-        "longDescription": "Conversation Notepad opens an always-on-top Windows companion for the current Codex conversation. Track a goal, checklist, completion progress, and notes in a Python, PySide6, and Qt Quick/QML desktop window. The existing JSON format keeps conversation data isolated.",
+        "longDescription": "Conversation Notepad opens an always-on-top Windows companion for the current AI agent conversation. Track a goal, checklist, completion progress, and notes in a Python, PySide6, and Qt Quick/QML desktop window. The same package is installable in DeepSeek Harness as a bundle that registers the chat-notepad skill and a notepad tool. The existing JSON format keeps conversation data isolated.",
         "developerName": "Kyle",
         "category": "Productivity",
         "capabilities": [

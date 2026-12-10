@@ -31,6 +31,12 @@ jobs:
           test -f skills/chat-notepad/references/commands.md || { echo "缺少 commands.md"; exit 1; }
           test -f skills/chat-notepad/references/troubleshooting.md || { echo "缺少 troubleshooting.md"; exit 1; }
           test -f skills/chat-notepad/agents/openai.yaml || { echo "缺少 OpenAI Skill 元数据"; exit 1; }
+          test -f package.json || { echo "缺少 package.json（DeepSeek Harness bundle 清单）"; exit 1; }
+          test -f cordis.patch.yml || { echo "缺少 cordis.patch.yml"; exit 1; }
+          jq empty package.json
+          jq -e '.dsh.bundle.patch' package.json >/dev/null || { echo "package.json 缺少 dsh.bundle.patch"; exit 1; }
+          jq empty locale/en.json locale/zh.json screenshots.json
+          node --check index.js
           # Windows PowerShell 5.1 需要 UTF-8 BOM，否则中文注释变乱码。
           while IFS= read -r f; do
             head -c 3 "$f" | od -An -tx1 | tr -d ' \n' | grep -q '^efbbbf' \
@@ -98,7 +104,8 @@ jobs:
         run: |
           mkdir -p build/chat-notepad
           cp plugin.json README.md LICENSE CHANGELOG.md build/chat-notepad/
-          cp -r .agents .codex-plugin skills assets docs build/chat-notepad/
+          cp package.json index.js cordis.patch.yml screenshots.json build/chat-notepad/
+          cp -r .agents .codex-plugin skills assets docs locale build/chat-notepad/
           cd build
           zip -r ../chat-notepad-plugin.zip chat-notepad -x '*.DS_Store'
           cd ..
