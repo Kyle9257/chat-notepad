@@ -131,6 +131,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: chat-notepad-plugin.zip
+          overwrite: true
           generate_release_notes: true
 
   portable:
@@ -190,3 +191,4 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: dist/chat-notepad-windows-x64.zip
+          overwrite: true
