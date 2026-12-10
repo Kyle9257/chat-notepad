@@ -120,7 +120,8 @@ class NotepadService:
 
     def add(self, text: str) -> Task:
         match = re.match(r"^(!{1,3})\s*(.+)$", text.strip())
-        level = len(match.group(1)) if match else 1
+        # 前缀分级与文档一致：无前缀=1 一般、!=2 中度、!!=3 核心、!!!=4 重构。
+        level = min(4, len(match.group(1)) + 1) if match else 1
         body = match.group(2).strip() if match else re.sub(r"^[-*]\s*", "", text.strip()).strip()
         if not body:
             raise ValueError("missing task text")
@@ -212,7 +213,7 @@ class NotepadService:
         new_tasks: list[Task] = []
         for line in lines:
             match = re.match(r"^(!{1,3})\s*(.+)$", line.strip())
-            level = len(match.group(1)) if match else parent.level
+            level = min(4, len(match.group(1)) + 1) if match else parent.level
             body = match.group(2).strip() if match else re.sub(r"^[-*]\s*", "", line.strip()).strip()
             if not body:
                 continue

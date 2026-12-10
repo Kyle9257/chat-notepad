@@ -15,7 +15,22 @@ from .service import NotepadService, close_all_windows, list_window_records, ses
 from .storage import load_quick_commands, save_quick_commands
 
 
+def _tolerate_unencodable_output() -> None:
+    """Keep the console encoding but never crash on it.
+
+    Windows consoles and CI runners use whatever code page the locale has; an English
+    runner uses cp1252, which cannot encode 中文. Without this, `list` and friends die
+    with UnicodeEncodeError before printing anything useful.
+    """
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(errors="replace")
+        except (AttributeError, ValueError, OSError):
+            pass
+
+
 def main() -> int:
+    _tolerate_unencodable_output()
     parser = argparse.ArgumentParser(prog="chat-notepad")
     parser.add_argument("action", nargs="?", default="open")
     parser.add_argument("arg", nargs="*")

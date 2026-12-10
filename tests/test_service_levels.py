@@ -12,7 +12,7 @@ class NotepadServiceLevelTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             service = NotepadService(Path(directory) / "notepad.json")
 
-            for prefix, expected_level in (("", 1), ("!", 1), ("!!", 2), ("!!!", 3)):
+            for prefix, expected_level in (("", 1), ("!", 2), ("!!", 3), ("!!!", 4)):
                 with self.subTest(prefix=prefix or "(none)"):
                     task = service.add(f"{prefix}sample")
 
@@ -30,7 +30,7 @@ class NotepadServiceLevelTests(unittest.TestCase):
                 ["plain", "!general", "!!key change", "!!!refactor"],
             )
 
-            self.assertEqual([task.level for task in subtasks], [4, 1, 2, 3])
+            self.assertEqual([task.level for task in subtasks], [4, 2, 3, 4])
             self.assertEqual(
                 [task.text for task in subtasks],
                 ["plain", "general", "key change", "refactor"],
