@@ -3,7 +3,7 @@
  *
  * 界面仍然是对面那个原生置顶小窗（Python + PySide6 + Qt Quick，由仓库的 Windows 便携包提供）；
  * 本插件只做两件事：把「什么时候该开窗、怎么写规划」的纪律注册成 skill，把窗口的命令行
- * 包成一个模型可调用的 `notepad` 工具。数据文件沿用 Chat Notepad 的 JSON 格式，一个会话一份。
+ * 包成一个模型可调用的 `chat_notepad` 工具。数据文件沿用 Chat Notepad 的 JSON 格式，一个会话一份。
  *
  * 只有 Windows 才有窗口，本文件不 import 任何 DSH 包，避免插件加载失败。
  * @module chat-notepad
@@ -157,9 +157,9 @@ function planCommands(action, args) {
   }
 }
 
-/** 注册给模型的 `notepad` 工具。 */
+/** 注册给模型的 `chat_notepad` 工具。 */
 const notepadTool = {
-  name: 'notepad',
+  name: 'chat_notepad',
   description: '驱动对话记事本的置顶桌面小窗：开窗、写目标与待办（每行按风险带 ! / !! / !!! 前缀）、'
     + '推进状态、记速记、读清单、关窗。一个对话一个窗口，会话身份由宿主提供，不需要传 id。'
     + '动作用 open 开窗，plan 写目标+清单，add / sub 加条目，start / done / todo 切状态，'
@@ -214,7 +214,7 @@ const notepadTool = {
       return { ok: false, output: '对话记事本的界面是 Windows 桌面窗口，当前宿主不是 Windows，无法开窗。' }
     }
     const sessionId = exec.agent?.id
-    if (!sessionId) throw new Error('notepad 需要会话身份：这次调用没有归属的 agent session。')
+    if (!sessionId) throw new Error('chat_notepad 需要会话身份：这次调用没有归属的 agent session。')
     const commands = planCommands(action, args)
     if (commands.length === 0) throw new Error('这个动作没有可执行内容：plan 至少要给 goal 或 tasks 之一。')
     const executable = resolveExecutable()
@@ -269,7 +269,7 @@ const provider = {
 }
 
 /**
- * 注册 skill 提供方与 `notepad` 工具。
+ * 注册 skill 提供方与 `chat_notepad` 工具。
  * @param ctx - 插件上下文。
  */
 export function apply(ctx) {

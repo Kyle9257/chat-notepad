@@ -2,9 +2,9 @@
 
 ## 动作与命令行一一对应
 
-DeepSeek Harness 里用 `notepad` 工具；其他 host 用同一个便携包的命令行。两者落到同一份数据与同一个窗口。
+DeepSeek Harness 里用 `chat_notepad` 工具；其他 host 用同一个便携包的命令行。两者落到同一份数据与同一个窗口。
 
-| `notepad` 动作 | 参数 | 命令行等价写法 |
+| `chat_notepad` 动作 | 参数 | 命令行等价写法 |
 |---|---|---|
 | `open` | `title` | `chat-notepad.cmd open --title "<标题>"` |
 | `plan` | `goal`、`tasks[]` | `goal "<目标>"` + `addmany`（多行文本一次传入） |
@@ -19,7 +19,7 @@ DeepSeek Harness 里用 `notepad` 工具；其他 host 用同一个便携包的�
 | `close` | — | `close` |
 | `windows` | — | `windows` |
 
-命令行还支持 `closeall`、`tab quick|plan`、`clear`、`clear-done`、`rm`、`title` 以及 `qcmd-*` 快捷命令族；这些没有对应的 `notepad` 动作，需要时直接调命令行。
+命令行还支持 `closeall`、`tab quick|plan`、`clear`、`clear-done`、`rm`、`title` 以及 `qcmd-*` 快捷命令族；这些没有对应的 `chat_notepad` 动作，需要时直接调命令行。
 
 ## 序号与 id
 

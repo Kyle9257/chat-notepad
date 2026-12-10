@@ -21,7 +21,7 @@
 dsh plugin --profile <你的 profile> add github:Kyle9257/chat-notepad
 ```
 
-也可以在 **插件 → 添加插件** 里填 `github:Kyle9257/chat-notepad`。装好后会多出 `chat-notepad` 技能和 `notepad` 工具（`open` / `plan` / `add` / `sub` / `level` / `start` / `done` / `todo` / `note` / `list` / `close` / `windows`）。
+也可以在 **插件 → 添加插件** 里填 `github:Kyle9257/chat-notepad`。装好后会多出 `chat-notepad` 技能和 `chat_notepad` 工具（`open` / `plan` / `add` / `sub` / `level` / `start` / `done` / `todo` / `note` / `list` / `close` / `windows`）。
 
 ### Codex
 

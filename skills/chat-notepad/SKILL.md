@@ -11,7 +11,7 @@ metadata:
 
 桌面窗口由 **Python + PySide6 + Qt Quick/QML** 实现，随仓库的 Windows 便携包发布，**仅 Windows**。
 
-在 DeepSeek Harness 里，所有操作都走 `notepad` 工具；在 Codex 等其他 host 里，同一份能力由 `%LOCALAPPDATA%\ChatNotepad\chat-notepad.cmd` 命令行提供（见文末「没有 notepad 工具时」）。
+在 DeepSeek Harness 里，所有操作都走 `chat_notepad` 工具；在 Codex 等其他 host 里，同一份能力由 `%LOCALAPPDATA%\ChatNotepad\chat-notepad.cmd` 命令行提供（见文末「没有 chat_notepad 工具时」）。
 
 ## 它是什么
 
@@ -55,12 +55,12 @@ metadata:
 ## 快速开始
 
 ```text
-notepad  action=open   title="当前对话主题"
-notepad  action=plan   goal="排查登录接口超时"  tasks=["!! 定位超时发生在哪一层", "! 修复连接池未释放", "回归测试"]
-notepad  action=done   target=1
-notepad  action=start  target=2
-notepad  action=list
-notepad  action=close
+chat_notepad  action=open   title="当前对话主题"
+chat_notepad  action=plan   goal="排查登录接口超时"  tasks=["!! 定位超时发生在哪一层", "! 修复连接池未释放", "回归测试"]
+chat_notepad  action=done   target=1
+chat_notepad  action=start  target=2
+chat_notepad  action=list
+chat_notepad  action=close
 ```
 
 `target` 用 6 位 id（稳定）或一级序号（会随顺序变化）。
@@ -173,7 +173,7 @@ DATA: C:\Users\...\AppData\Local\ChatNotepad\data\sessions\d9245d6c.json
 
 **任何情况下都不要伪造进度**。改动没验证就说完成了，用户看窗口一眼就会发现不一致。
 
-## 没有 notepad 工具时（Codex 等其他 host）
+## 没有 chat_notepad 工具时（Codex 等其他 host）
 
 同一个便携包也提供命令行，参数与上面的动作一一对应：
 
@@ -189,7 +189,7 @@ $np = Join-Path $env:LOCALAPPDATA 'ChatNotepad\chat-notepad.cmd'
 ```
 
 命令名对照：`open` / `goal` + `addmany`（= `plan`）/ `add` / `sub` / `level` / `do`（= `start`）/ `done` / `todo` / `note` / `list` / `close` / `windows`。
-Codex 里会话身份优先读 `CODEX_THREAD_ID` / `CODEX_SESSION_ID`；DeepSeek Harness 里由 `notepad` 工具传入。
+Codex 里会话身份优先读 `CODEX_THREAD_ID` / `CODEX_SESSION_ID`；DeepSeek Harness 里由 `chat_notepad` 工具传入。
 
 ## 参考资料（按需加载，不要一次全读）
 
