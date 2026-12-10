@@ -43,7 +43,7 @@ const ACTIONS = ['open', 'plan', 'add', 'sub', 'level', 'start', 'done', 'todo',
 /** 未安装桌面程序时返回给模型的处置说明。 */
 const INSTALL_HINT = '没找到 Chat Notepad 桌面程序（%LOCALAPPDATA%\\ChatNotepad）。'
   + '它的界面是本地 Python + Qt 窗口，需要先安装 Windows 便携包：'
-  + '到 https://github.com/Kyle9257/chat-notepad/releases 取 chat-notepad-windows-x64.zip，'
+  + '到 https://github.com/Kyle9257/chat-notepad/releases/latest/download/chat-notepad-windows-x64.zip 下载便携包，'
   + '解压后运行包内 install_portable.ps1；或用环境变量 CHAT_NOTEPAD_EXE 指向 chat-notepad.exe。'
   + '本插件的全部动作都经由这个命令行，装好之前窗口和清单都不会出现。'
 

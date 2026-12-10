@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "chat-notepad"
-version = "2.0.0"
-description = "Python and Qt Quick desktop companion for Codex conversations"
+version = "2.1.0"
+description = "Python and Qt Quick desktop notepad for AI agent conversations"
 requires-python = ">=3.10"
 dependencies = ["PySide6-Essentials>=6.7,<7"]
 

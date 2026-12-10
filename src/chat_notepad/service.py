@@ -284,8 +284,9 @@ class NotepadService:
                         return 0, True
 
                 pid_path.unlink(missing_ok=True)
+                # 重新开窗不清空已有计划：崩溃后重开、或用户关窗再开，都不该把清单抹掉。
+                # 新会话本来就没有数据文件，读到的是空默认值，这里不需要再重置一次。
                 data = self.read()
-                data.goal, data.steps, data.notes = "", [], ""
                 if title:
                     data.title = title
                 self.update(data)

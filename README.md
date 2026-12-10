@@ -29,8 +29,10 @@ dsh plugin --profile <你的 profile> add github:Kyle9257/chat-notepad
 
 ### 窗口（便携包）
 
-1. 取 `chat-notepad-windows-x64.zip`：优先用仓库 Releases 的附件；还没有时用 `scripts\build_windows.ps1` 在本机打包。
+1. 下载 `chat-notepad-windows-x64.zip`：<https://github.com/Kyle9257/chat-notepad/releases/latest/download/chat-notepad-windows-x64.zip>（每次打 tag 由 Release 工作流构建，内嵌 Python 与 Qt 运行时，不用另装环境）。
 2. 解压后运行包内 `install_portable.ps1`，版本装进 `%LOCALAPPDATA%\ChatNotepad\versions`，并写好稳定启动器 `%LOCALAPPDATA%\ChatNotepad\chat-notepad.cmd`。
 3. 装在别处时设置 `CHAT_NOTEPAD_EXE` 指向 `chat-notepad.exe`。
+
+自行构建：`python -m venv .venv` → `.venv\Scripts\python -m pip install -e .[build]` → `scripts\build_windows.ps1`。
 
 会话数据位于 `%LOCALAPPDATA%\ChatNotepad\data\sessions\<短码>.json`（DSH 侧）或工作区的 `.codex\chat-notepad\sessions\`（Codex 侧）。

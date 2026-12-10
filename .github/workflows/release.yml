@@ -83,6 +83,20 @@ jobs:
             test "$GITHUB_REF_NAME" = "v$manifest_version" \
               || { echo "tag $GITHUB_REF_NAME 与 plugin.json v$manifest_version 不一致"; exit 1; }
           fi
+
+          python - <<'PY'
+          import json, pathlib, tomllib
+          versions = {
+              'plugin.json': json.loads(pathlib.Path('plugin.json').read_text(encoding='utf-8'))['version'],
+              '.codex-plugin/plugin.json': json.loads(pathlib.Path('.codex-plugin/plugin.json').read_text(encoding='utf-8'))['version'],
+              'package.json': json.loads(pathlib.Path('package.json').read_text(encoding='utf-8'))['version'],
+              'pyproject.toml': tomllib.loads(pathlib.Path('pyproject.toml').read_text(encoding='utf-8'))['project']['version'],
+          }
+          unique = sorted(set(versions.values()))
+          if len(unique) != 1:
+              raise SystemExit('版本号不一致: ' + json.dumps(versions, ensure_ascii=False))
+          print('统一版本: ' + unique[0])
+          PY
           echo "文件校验通过"
 
       - name: Parse PowerShell scripts
@@ -113,7 +127,66 @@ jobs:
           unzip -l chat-notepad-plugin.zip
 
       - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           files: chat-notepad-plugin.zip
           generate_release_notes: true
+
+  portable:
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: 'x64'
+
+      - name: Read the project version
+        shell: pwsh
+        run: |
+          $version = python -c "import pathlib,tomllib;print(tomllib.loads(pathlib.Path('pyproject.toml').read_text(encoding='utf-8'))['project']['version'])"
+          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "pyproject.toml 里的版本不可用：$version" }
+          "CHAT_NOTEPAD_VERSION=$version" >> $env:GITHUB_ENV
+
+      - name: Build the portable package
+        shell: pwsh
+        run: |
+          python -m venv .venv
+          .venv\Scripts\python.exe -m pip install --disable-pip-version-check --upgrade pip
+          .venv\Scripts\python.exe -m pip install --disable-pip-version-check ".[build]"
+          ./scripts/build_windows.ps1
+          $archive = "dist/chat-notepad-windows-x64-$env:CHAT_NOTEPAD_VERSION.zip"
+          if (!(Test-Path $archive)) { throw "构建没有产出 $archive" }
+
+      - name: Smoke-test the packaged executable
+        shell: pwsh
+        run: |
+          $exe = "dist/build-$env:CHAT_NOTEPAD_VERSION/chat-notepad/chat-notepad.exe"
+          if (!(Test-Path $exe)) { throw "打包目录里没有 $exe" }
+          & $exe list --data (Join-Path $env:TEMP "smoke.json") --session smoke
+          if ($LASTEXITCODE -ne 0) { throw "打包出来的 exe 无法运行（退出码 $LASTEXITCODE）" }
+
+      - name: Name the asset for a stable download URL
+        shell: pwsh
+        run: |
+          # 插件里的安装提示和 README 都指向 latest/download/chat-notepad-windows-x64.zip，
+          # 所以资产名必须不带版本号；版本号留在 release 标签和包内 release.json 里。
+          Copy-Item "dist/chat-notepad-windows-x64-$env:CHAT_NOTEPAD_VERSION.zip" "dist/chat-notepad-windows-x64.zip"
+
+      - name: Upload the workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: chat-notepad-windows-x64
+          path: dist/chat-notepad-windows-x64.zip
+          if-no-files-found: error
+
+      - name: Attach to release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/chat-notepad-windows-x64.zip

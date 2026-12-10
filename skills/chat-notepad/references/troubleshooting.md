@@ -4,7 +4,7 @@
 
 窗口来自仓库的 Windows 便携包，不是插件自带的二进制。装好之后工具才能开窗。
 
-1. 到仓库 Releases 取 `chat-notepad-windows-x64.zip`；仓库还没有带这个附件的发行版时，用 `scripts\build_windows.ps1` 在本机打一个便携包。
+1. 下载 <https://github.com/Kyle9257/chat-notepad/releases/latest/download/chat-notepad-windows-x64.zip>（每次打 tag 由 Release 工作流构建，内嵌 Python 与 Qt 运行时）。
 2. 解压后运行包内 `install_portable.ps1`，它会把版本放进 `%LOCALAPPDATA%\ChatNotepad\versions`，并写好稳定启动器 `%LOCALAPPDATA%\ChatNotepad\chat-notepad.cmd`。
 3. 验证：`& "$env:LOCALAPPDATA\ChatNotepad\chat-notepad.cmd" --help` 能输出命令帮助。
 4. 装在非默认位置时，设置环境变量 `CHAT_NOTEPAD_EXE` 指向 `chat-notepad.exe`，再重启 DSH。
