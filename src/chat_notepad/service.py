@@ -119,9 +119,9 @@ class NotepadService:
         save_notepad(self.path, data)
 
     def add(self, text: str) -> Task:
-        match = re.match(r"^(!{1,3})\s*(.+)$", text.strip())
-        # 前缀分级与文档一致：无前缀=1 一般、!=2 中度、!!=3 核心、!!!=4 重构。
-        level = min(4, len(match.group(1)) + 1) if match else 1
+        match = re.match(r"^([!！]{1,3})\s*(.+)$", text.strip())
+        # Three risk levels: no prefix=green, !=yellow, !! or more=red.
+        level = min(3, len(match.group(1)) + 1) if match else 1
         body = match.group(2).strip() if match else re.sub(r"^[-*]\s*", "", text.strip()).strip()
         if not body:
             raise ValueError("missing task text")
@@ -192,8 +192,8 @@ class NotepadService:
         return original
 
     def set_level(self, key: str, level: int) -> Task:
-        if not 1 <= level <= 4:
-            raise ValueError("level must be 1-4")
+        if not 1 <= level <= 3:
+            raise ValueError("level must be 1-3")
         data = self.read()
         task = self.resolve(key, data)
         task.level = level
@@ -212,8 +212,8 @@ class NotepadService:
         has_doing = any(item.status == "doing" for item in data.steps)
         new_tasks: list[Task] = []
         for line in lines:
-            match = re.match(r"^(!{1,3})\s*(.+)$", line.strip())
-            level = min(4, len(match.group(1)) + 1) if match else parent.level
+            match = re.match(r"^([!！]{1,3})\s*(.+)$", line.strip())
+            level = min(3, len(match.group(1)) + 1) if match else min(3, parent.level)
             body = match.group(2).strip() if match else re.sub(r"^[-*]\s*", "", line.strip()).strip()
             if not body:
                 continue

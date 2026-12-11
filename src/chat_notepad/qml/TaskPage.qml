@@ -11,6 +11,16 @@ ColumnLayout {
     property real fontZoom: 1.15
     property color accent: "#48c661"
     property color panel: "#2a352d"
+    property color surfaceColor: "#25292e"
+    property bool darkAppearance: true
+    property color mutedText: "#70767f"
+    property color primaryText: "#e8eaed"
+    property color secondaryText: "#b0b5bc"
+    property color borderColor: "#363b43"
+    property color inputColor: "#1a1c20"
+    property color activeTaskColor: "#262b36"
+    property var riskColors: ["#58bd78", "#e5b94f", "#f0846b"]
+    property string actionNotice: ""
 
     Layout.fillWidth: true
     Layout.fillHeight: true
@@ -24,13 +34,13 @@ ColumnLayout {
         Layout.fillWidth: true
         Layout.preferredHeight: 38
         text: page.modelBridge.goal || "（未设定目标）"
-        color: page.modelBridge.goal ? page.accent : "#70767f"
+        color: page.modelBridge.goal ? page.accent : page.mutedText
         font.pixelSize: 12 * page.fontZoom
         elide: Text.ElideRight
         verticalAlignment: Text.AlignVCenter
     }
-    Rectangle { Layout.fillWidth: true; height: 1; color: "#363b43" }
-    Label { text: "规划 / 待办"; color: "#70767f"; font.pixelSize: 11 * page.fontZoom }
+    Rectangle { Layout.fillWidth: true; height: 1; color: page.borderColor }
+    Label { text: "规划 / 待办"; color: page.mutedText; font.pixelSize: 11 * page.fontZoom }
 
     ListView {
         id: taskList
@@ -49,7 +59,8 @@ ColumnLayout {
             required property string status
             required property int level
             required property string parentId
-            property var levelColors: ["#48c661", "#e6c653", "#f0846b", "#f0846b"]
+            property var levelColors: page.riskColors
+            readonly property int riskColorIndex: Math.max(0, Math.min(2, taskRow.level - 1))
 
             width: taskList.width - (taskRow.parentId ? 20 : 0)
             x: taskRow.parentId ? 20 : 0
@@ -60,7 +71,7 @@ ColumnLayout {
                 removeButton.implicitHeight + 8
             )
             radius: 2
-            color: taskRow.status === "doing" ? "#262b36" : "transparent"
+            color: taskRow.status === "doing" ? page.activeTaskColor : "transparent"
             border.width: ListView.isCurrentItem ? 1 : 0
             border.color: page.accent
 
@@ -71,7 +82,7 @@ ColumnLayout {
                 anchors.top: parent.top
                 anchors.bottom: parent.bottom
                 visible: true
-                color: taskRow.levelColors[taskRow.level - 1]
+                color: taskRow.levelColors[taskRow.riskColorIndex]
                 SequentialAnimation on opacity {
                     running: taskRow.status === "doing"
                     loops: Animation.Infinite
@@ -93,7 +104,7 @@ ColumnLayout {
                 Label {
                     id: statusIndicator
                     text: taskRow.status === "done" ? "✓" : taskRow.status === "doing" ? "◉" : "○"
-                    color: taskRow.status === "done" ? "#34d399" : taskRow.status === "doing" ? taskRow.levelColors[taskRow.level - 1] : "#70767f"
+                    color: taskRow.status === "done" ? (page.darkAppearance ? "#34d399" : "#26834a") : taskRow.status === "doing" ? taskRow.levelColors[taskRow.riskColorIndex] : page.mutedText
                     font.pixelSize: 25 * page.fontZoom
                     Layout.preferredWidth: 22
                     Layout.alignment: Qt.AlignVCenter
@@ -105,7 +116,7 @@ ColumnLayout {
                     id: rowText
                     Layout.fillWidth: true
                     text: taskRow.text
-                    color: taskRow.status === "done" ? "#70767f" : taskRow.levelColors[taskRow.level - 1]
+                    color: taskRow.status === "done" ? page.mutedText : taskRow.levelColors[taskRow.riskColorIndex]
                     wrapMode: Text.Wrap
                     verticalAlignment: Text.AlignVCenter
                     Layout.alignment: Qt.AlignVCenter
@@ -116,7 +127,7 @@ ColumnLayout {
                 ToolButton {
                     id: removeButton
                     text: "x"
-                    palette.buttonText: "#70767f"
+                    palette.buttonText: page.mutedText
                     onClicked: page.modelBridge.removeTask(taskRow.taskId)
                     font.pixelSize: 15 * page.fontZoom
                     Layout.alignment: Qt.AlignVCenter
@@ -152,7 +163,7 @@ ColumnLayout {
             anchors.centerIn: parent
             visible: page.modelBridge.count === 0
             text: "把当前问题的排查步骤写进来"
-            color: "#70767f"
+            color: page.mutedText
             font.pixelSize: 12 * page.fontZoom
         }
     }
@@ -163,9 +174,11 @@ ColumnLayout {
             id: newTask
             Layout.fillWidth: true
             Layout.preferredHeight: 34
-            placeholderText: "添加待办，前缀 ! 绿色 / !! 黄色 / !!! 红色"
+            placeholderText: "添加：无前缀-绿 / !-黄 / !!-红"
+            color: page.primaryText
+            placeholderTextColor: page.mutedText
             onAccepted: page.addCurrentTask()
-            background: Rectangle { color: "#1a1c20"; border.color: "#363b43"; radius: 2 }
+            background: Rectangle { color: page.inputColor; border.color: page.borderColor; radius: 6 }
         }
         ToolButton {
             text: "+"
@@ -177,7 +190,7 @@ ColumnLayout {
         }
     }
 
-    Label { text: "速记"; color: "#70767f"; font.pixelSize: 11 * page.fontZoom }
+    Label { text: "速记"; color: page.mutedText; font.pixelSize: 11 * page.fontZoom }
     TextArea {
         id: notesField
         Layout.fillWidth: true
@@ -185,18 +198,21 @@ ColumnLayout {
         placeholderText: "记录临时信息"
         text: page.modelBridge.notes
         wrapMode: TextEdit.Wrap
-        background: Rectangle { color: "#1a1c20"; border.color: "#363b43"; radius: 2 }
+        color: page.primaryText
+        placeholderTextColor: page.mutedText
+        background: Rectangle { color: page.inputColor; border.color: page.borderColor; radius: 6 }
         onTextChanged: noteSave.restart()
     }
 
     Rectangle {
         Layout.fillWidth: true
         height: 4
-        color: "#1a1c20"
+        color: page.borderColor
         Rectangle {
             width: page.modelBridge.count ? parent.width * page.modelBridge.completed / page.modelBridge.count : 0
             height: parent.height
-            color: page.modelBridge.count && page.modelBridge.completed === page.modelBridge.count ? "#fbbf24" : page.accent
+            color: page.modelBridge.count && page.modelBridge.completed === page.modelBridge.count
+                ? (page.darkAppearance ? "#fbbf24" : "#a36a00") : page.accent
             Behavior on width { NumberAnimation { duration: 260 } }
         }
     }
@@ -217,21 +233,51 @@ ColumnLayout {
                 padding: 2
                 leftPadding: 5
                 rightPadding: 5
-                palette.buttonText: modelData === "复制全部" ? "#8de39a" : modelData === "清空已完成" ? "#f5d778" : "#f29a8a"
+                contentItem: Text {
+                    text: bottomAction.text
+                    color: bottomAction.modelData === "复制全部" ? page.accent : page.secondaryText
+                    font: bottomAction.font
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                    elide: Text.ElideRight
+                }
                 background: Rectangle {
-                    radius: 2
-                    color: bottomAction.modelData === "复制全部" ? "#263d2b" : bottomAction.modelData === "清空已完成" ? "#403b25" : "#432b2b"
-                    border.color: bottomAction.modelData === "复制全部" ? "#48c661" : bottomAction.modelData === "清空已完成" ? "#e6c653" : "#f0846b"
+                    radius: 7
+                    color: bottomAction.down ? page.borderColor : bottomAction.hovered ? page.panel : page.surfaceColor
+                    border.color: bottomAction.hovered ? page.secondaryText : page.borderColor
                     border.width: 1
                 }
                 onClicked: {
-                    if (modelData === "复制全部") page.modelBridge.copyAll()
-                    else if (modelData === "清空已完成") page.modelBridge.clearDone()
-                    else page.modelBridge.clearAll()
+                    if (modelData === "复制全部") {
+                        page.modelBridge.copyAll()
+                        page.showActionNotice(page.modelBridge.count ? "已复制全部待办" : "当前没有待办可复制")
+                    } else if (modelData === "清空已完成") {
+                        let hasDone = false
+                        for (let row = 0; row < page.modelBridge.count; ++row)
+                            hasDone = hasDone || page.modelBridge.statusAt(row) === "done"
+                        page.modelBridge.clearDone()
+                        page.showActionNotice(hasDone ? "已清空已完成" : "没有已完成的待办")
+                    } else {
+                        const hadTasks = page.modelBridge.count > 0
+                        page.modelBridge.clearAll()
+                        page.showActionNotice(hadTasks ? "待办已重置" : "待办列表已经是空的")
+                    }
                 }
             }
         }
-        Label { text: "Ctrl +/- 字号"; color: "#70767f"; font.pixelSize: 10 * page.fontZoom }
+        Label {
+            text: page.actionNotice || "Ctrl +/- 字号"
+            color: page.actionNotice ? page.accent : page.mutedText
+            font.pixelSize: 10 * page.fontZoom
+            elide: Text.ElideRight
+            Layout.maximumWidth: 124
+        }
+    }
+
+    Timer {
+        id: actionNoticeTimer
+        interval: 2200
+        onTriggered: page.actionNotice = ""
     }
 
     Timer {
@@ -252,5 +298,10 @@ ColumnLayout {
     function addCurrentTask() {
         modelBridge.addTask(newTask.text)
         newTask.clear()
+    }
+
+    function showActionNotice(message) {
+        actionNotice = message
+        actionNoticeTimer.restart()
     }
 }

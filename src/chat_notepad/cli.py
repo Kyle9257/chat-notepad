@@ -105,7 +105,7 @@ def main() -> int:
                 print(f"ADDED_MANY_SUB added={len(tasks)} ids={','.join(task.id for task in tasks)}")
         elif action == "level":
             if len(args.arg) != 2:
-                raise ValueError("usage: level <id|number> <1-4>")
+                raise ValueError("usage: level <id|number> <1-3>")
             task = service.set_level(args.arg[0], int(args.arg[1]))
             print(f"LEVEL_SET: L{task.level} : {task.text}")
         elif action == "title":

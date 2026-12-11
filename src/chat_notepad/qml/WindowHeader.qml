@@ -14,6 +14,11 @@ Rectangle {
     property int doingLevel: 1
     property color accent: "#48c661"
     property color panel: "#2a352d"
+    property color surface: "#2a2d33"
+    property bool darkAppearance: true
+    property color primaryText: "#e8eaed"
+    property color secondaryText: "#a9b1bb"
+    property var riskColors: ["#58bd78", "#e5b94f", "#f0846b"]
     property bool collapsed: false
     property real fontZoom: 1.15
     property int activeTab: 0
@@ -22,7 +27,7 @@ Rectangle {
 
     Layout.fillWidth: true
     Layout.preferredHeight: collapsed ? 50 : 142
-    color: panel
+    color: surface
 
     MouseArea {
         anchors.fill: parent
@@ -50,8 +55,8 @@ Rectangle {
             smooth: true
         }
         Label {
-            text: "v2.0.0"
-            color: "#a9b1bb"
+            text: "v2.2.0"
+            color: header.secondaryText
             font.pixelSize: 14 * header.fontZoom
             Layout.fillWidth: true
         }
@@ -68,9 +73,9 @@ Rectangle {
         width: 134
         height: 37
         radius: 8
-        color: "#1a1c20"
+        color: header.darkAppearance ? "#1a1c20" : "#f7f8f9"
         border.width: 1
-        border.color: "#526657"
+        border.color: header.darkAppearance ? "#526657" : "#cbd3ce"
 
         Row {
         visible: !header.collapsed
@@ -79,7 +84,7 @@ Rectangle {
         spacing: 14
 
         Repeater {
-            model: ["#48c661", "#e6c653", "#f0846b"]
+            model: [header.riskColors[0], header.riskColors[1], header.riskColors[2]]
             delegate: Rectangle {
                 id: signalLamp
                 required property int index
@@ -91,7 +96,9 @@ Rectangle {
                 width: 28
                 height: 28
                 radius: width / 2
-                color: active ? modelData : Qt.darker(modelData, 2.4)
+                color: active ? modelData : header.darkAppearance
+                    ? Qt.darker(modelData, 2.4)
+                    : ["#dce6df", "#ebe4d5", "#eee0de"][index]
                 border.width: 2
                 border.color: "#59605d"
 
@@ -161,7 +168,7 @@ Rectangle {
                     width: 8
                     height: width
                     radius: width / 2
-                    color: "#f4f7f0"
+                    color: header.darkAppearance ? "#f4f7f0" : "#ffffff"
                     opacity: parent.color === parent.modelData ? 0.9 : 0.28
                 }
             }
@@ -183,7 +190,7 @@ Rectangle {
 
         Label {
             text: header.windowTitle
-            color: "#e8eaed"
+            color: header.primaryText
             font.pixelSize: 13 * header.fontZoom
             font.bold: true
             elide: Text.ElideRight
@@ -197,7 +204,7 @@ Rectangle {
         }
         Label {
             text: header.sessionTag ? "#" + header.sessionTag : ""
-            color: "#4c9aff"
+            color: header.darkAppearance ? "#79aef2" : "#2867ad"
             font.pixelSize: 10 * header.fontZoom
         }
     }
@@ -220,7 +227,7 @@ Rectangle {
                 Label {
                     anchors.centerIn: parent
                     text: parent.modelData
-                    color: chromeMouse.containsMouse && parent.modelData === "×" ? "#f0846b" : "#e8eaed"
+                    color: chromeMouse.containsMouse && parent.modelData === "×" ? "#f0846b" : header.primaryText
                     font.pixelSize: 17 * header.fontZoom
                 }
                 MouseArea {
@@ -243,7 +250,7 @@ Rectangle {
         anchors.left: parent.left
         anchors.leftMargin: 30
         anchors.right: parent.right
-        anchors.rightMargin: 18
+        anchors.rightMargin: 58
         anchors.bottom: parent.bottom
         height: 30
         spacing: 4
@@ -259,7 +266,7 @@ Rectangle {
                 Label {
                     anchors.centerIn: parent
                     text: parent.modelData
-                    color: header.activeTab === parent.index ? header.accent : "#a9b1bb"
+                    color: header.activeTab === parent.index ? header.accent : header.secondaryText
                     font.pixelSize: 12 * header.fontZoom
                     font.bold: header.activeTab === parent.index
                 }
@@ -277,5 +284,28 @@ Rectangle {
             }
         }
         Item { Layout.fillWidth: true }
+    }
+
+    ToolButton {
+        id: appearanceButton
+        visible: !header.collapsed
+        anchors.right: parent.right
+        anchors.rightMargin: 17
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 1
+        width: 28
+        height: 28
+        text: header.darkAppearance ? "☀" : "☾"
+        palette.buttonText: header.secondaryText
+        font.pixelSize: 16 * header.fontZoom
+        padding: 0
+        Accessible.name: header.darkAppearance ? "切换到浅色背景" : "切换到深色背景"
+        ToolTip.visible: hovered
+        ToolTip.text: header.darkAppearance ? "切换到浅色背景" : "切换到深色背景"
+        background: Rectangle {
+            radius: 6
+            color: appearanceButton.hovered ? header.panel : "transparent"
+        }
+        onClicked: header.windowRoot.toggleAppearance()
     }
 }

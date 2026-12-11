@@ -7,23 +7,30 @@ Item {
 
     property var windowRoot
     property int doingLevel: 1
+    property bool darkAppearance: true
     property bool collapsed: false
 
     Canvas {
         id: chromeCanvas
         anchors.fill: parent
         z: 1
+        enabled: false
         onPaint: {
             const ctx = getContext("2d")
             ctx.clearRect(0, 0, width, height)
             ctx.lineWidth = 5
             ctx.lineCap = "round"
-            ctx.strokeStyle = frame.doingLevel === 1 ? "#34453a" : frame.doingLevel === 2 ? "#444837" : frame.doingLevel === 3 ? "#493b38" : "#44394f"
+            ctx.strokeStyle = frame.darkAppearance ? "#748078" : "#8b9690"
             ctx.beginPath()
             ctx.moveTo(158, 48)
             ctx.lineTo(28, 48)
             ctx.bezierCurveTo(15, 48, 15, 48, 15, 62)
             ctx.lineTo(15, height - 16)
+            ctx.stroke()
+            ctx.lineWidth = 4
+            ctx.beginPath()
+            ctx.moveTo(97, 48)
+            ctx.lineTo(97, 60)
             ctx.stroke()
             ctx.fillStyle = ctx.strokeStyle
             ctx.beginPath()
@@ -36,6 +43,7 @@ Item {
         Connections {
             target: frame
             function onDoingLevelChanged() { chromeCanvas.requestPaint() }
+            function onDarkAppearanceChanged() { chromeCanvas.requestPaint() }
             function onCollapsedChanged() { chromeCanvas.requestPaint() }
             function onHeightChanged() { chromeCanvas.requestPaint() }
         }

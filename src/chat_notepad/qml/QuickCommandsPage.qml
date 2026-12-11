@@ -11,6 +11,11 @@ Item {
     property real fontZoom: 1.15
     property color accent: "#48c661"
     property color panel: "#2a352d"
+    property color mutedText: "#70767f"
+    property color primaryText: "#e8eaed"
+    property color secondaryText: "#a9b1bb"
+    property color borderColor: "#363b43"
+    property color inputColor: "#1a1c20"
 
     Layout.fillWidth: true
     Layout.fillHeight: true
@@ -27,13 +32,13 @@ Item {
             Layout.fillWidth: true
             Label {
                 text: "快捷命令 · 标签|指令"
-                color: "#70767f"
+                color: page.mutedText
                 font.pixelSize: 11 * page.fontZoom
                 Layout.fillWidth: true
             }
             Label {
                 text: "Enter 收藏 · Shift+Enter 换行 · ▶ 复制指令"
-                color: "#70767f"
+                color: page.mutedText
                 font.pixelSize: 10 * page.fontZoom
             }
         }
@@ -57,7 +62,7 @@ Item {
 
                 width: commandList.width
                 height: Math.max(58, commandBody.implicitHeight + 38)
-                color: mouse.containsMouse ? "#2b2f35" : "transparent"
+                color: mouse.containsMouse ? page.panel : "transparent"
                 radius: 2
 
                 RowLayout {
@@ -74,7 +79,7 @@ Item {
                         Layout.preferredHeight: 30
                         padding: 0
                         background: Rectangle {
-                            color: parent.hovered ? "#30353b" : "transparent"
+                            color: parent.hovered ? page.panel : "transparent"
                             radius: 2
                         }
                         onClicked: page.quickCommands.useCommand(commandRow.commandId)
@@ -87,7 +92,7 @@ Item {
                         Label {
                             visible: !commandRow.editingLabel
                             text: commandRow.label
-                            color: "#e8eaed"
+                            color: page.primaryText
                             font.pixelSize: 13 * page.fontZoom
                             elide: Text.ElideRight
                             TapHandler {
@@ -105,6 +110,8 @@ Item {
                             visible: commandRow.editingLabel
                             Layout.fillWidth: true
                             text: commandRow.label
+                            color: page.primaryText
+                            background: Rectangle { color: page.inputColor; border.color: page.borderColor; radius: 6 }
                             onAccepted: {
                                 const value = text
                                 commandRow.editingLabel = false
@@ -120,7 +127,7 @@ Item {
                             visible: !commandRow.editingText
                             Layout.fillWidth: true
                             text: commandRow.commandText.replace(/\n/g, " ")
-                            color: "#a9b1bb"
+                            color: page.secondaryText
                             font.pixelSize: 11 * page.fontZoom
                             wrapMode: Text.Wrap
                             maximumLineCount: 3
@@ -142,6 +149,8 @@ Item {
                             Layout.preferredHeight: 72
                             text: commandRow.commandText
                             wrapMode: TextEdit.Wrap
+                            color: page.primaryText
+                            background: Rectangle { color: page.inputColor; border.color: page.borderColor; radius: 6 }
                             Keys.onReturnPressed: (event) => {
                                 const value = text
                                 commandRow.editingText = false
@@ -155,16 +164,16 @@ Item {
                             }
                         }
                     }
-                    Label { text: "×" + commandRow.uses; color: "#70767f"; font.pixelSize: 10 * page.fontZoom }
+                    Label { text: "×" + commandRow.uses; color: page.mutedText; font.pixelSize: 10 * page.fontZoom }
                     ToolButton {
                         text: "×"
-                        palette.buttonText: "#70767f"
+                        palette.buttonText: page.mutedText
                         font.pixelSize: 16 * page.fontZoom
                         Layout.preferredWidth: 26
                         Layout.preferredHeight: 30
                         padding: 0
                         background: Rectangle {
-                            color: parent.hovered ? "#30353b" : "transparent"
+                            color: parent.hovered ? page.panel : "transparent"
                             radius: 2
                         }
                         onClicked: page.quickCommands.removeCommand(commandRow.commandId)
@@ -178,7 +187,7 @@ Item {
                 anchors.centerIn: parent
                 visible: page.quickCommands.count === 0
                 text: "格式：标签|指令（指令可多行）。点击 ▶ 复制到剪贴板"
-                color: "#70767f"
+                color: page.mutedText
                 wrapMode: Text.Wrap
             }
         }
@@ -190,7 +199,8 @@ Item {
                 Layout.preferredHeight: 78
                 placeholderText: "标签|指令内容（Shift+Enter 换行）"
                 wrapMode: TextEdit.Wrap
-                background: Rectangle { color: "#1a1c20"; border.color: "#363b43"; radius: 2 }
+                color: page.primaryText
+                background: Rectangle { color: page.inputColor; border.color: page.borderColor; radius: 6 }
                 Keys.onPressed: function(event) {
                     if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && !(event.modifiers & Qt.ShiftModifier)) {
                         page.addQuickCommand()

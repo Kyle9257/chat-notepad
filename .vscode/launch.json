@@ -11,6 +11,9 @@
         "--data",
         "${workspaceFolder}\\.workbuddy\\vscode-preview.json"
       ],
+      "env": {
+        "PYTHONPATH": "${workspaceFolder}\\src"
+      },
       "cwd": "${workspaceFolder}",
       "console": "integratedTerminal",
       "justMyCode": false

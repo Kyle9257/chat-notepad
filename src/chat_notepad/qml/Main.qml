@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import Qt.labs.settings
 
 ApplicationWindow {
     id: root
@@ -13,7 +14,7 @@ ApplicationWindow {
     minimumHeight: 552
     visible: true
     flags: Qt.Window | Qt.WindowStaysOnTopHint | Qt.FramelessWindowHint
-    color: "#22252a"
+    color: backgroundColor
     title: windowTitle
 
     property string windowTitle: "对话记事本"
@@ -21,12 +22,36 @@ ApplicationWindow {
     property var modelBridge
     property var quickCommands: null
     property int doingLevel: 1
-    property color accent: ["#48c661", "#e6c653", "#f0846b", "#c084fc"][doingLevel - 1]
-    property color panel: ["#2a352d", "#33352b", "#362d2c", "#322d38"][doingLevel - 1]
+    property bool darkAppearance: appearanceSettings.appearance === "dark"
+    property color backgroundColor: darkAppearance ? "#191c20" : "#f4f5f7"
+    property color surfaceColor: darkAppearance ? "#25292e" : "#ffffff"
+    property color panel: darkAppearance ? "#30353a" : "#f6f7f8"
+    property color primaryText: darkAppearance ? "#eef0f2" : "#202124"
+    property color secondaryText: darkAppearance ? "#b0b5bc" : "#686d75"
+    property color mutedText: darkAppearance ? "#90969e" : "#858a91"
+    property color borderColor: darkAppearance ? "#41474f" : "#d8dade"
+    property color inputColor: darkAppearance ? "#25292e" : "#ffffff"
+    property color activeTaskColor: darkAppearance
+        ? ["#293a2f", "#3b3527", "#3d2e2c", "#382e42"][doingLevel - 1]
+        : ["#edf6f0", "#fbf4e6", "#fbefed", "#f3ecf9"][doingLevel - 1]
+    property var riskColors: darkAppearance
+        ? ["#58bd78", "#e5b94f", "#f0846b"]
+        : ["#26834a", "#a36a00", "#c44f3b"]
+    property color accent: riskColors[Math.max(0, Math.min(2, doingLevel - 1))]
     property int activeTab: 0
     property bool collapsed: false
     property int expandedHeight: 816
     property real fontZoom: 1.15
+
+    Settings {
+        id: appearanceSettings
+        category: "Appearance"
+        property string appearance: "dark"
+    }
+
+    function toggleAppearance() {
+        appearanceSettings.appearance = darkAppearance ? "light" : "dark"
+    }
 
     onCollapsedChanged: {
         if (collapsed) {
@@ -48,7 +73,7 @@ ApplicationWindow {
                 break
             }
         }
-        doingLevel = level
+        doingLevel = Math.min(3, level)
     }
 
     function setZoom(target) {
@@ -79,6 +104,11 @@ ApplicationWindow {
             doingLevel: root.doingLevel
             accent: root.accent
             panel: root.panel
+            surface: root.surfaceColor
+            darkAppearance: root.darkAppearance
+            primaryText: root.primaryText
+            secondaryText: root.secondaryText
+            riskColors: root.riskColors
             collapsed: root.collapsed
             fontZoom: root.fontZoom
             activeTab: root.activeTab
@@ -91,6 +121,15 @@ ApplicationWindow {
             fontZoom: root.fontZoom
             accent: root.accent
             panel: root.panel
+            darkAppearance: root.darkAppearance
+            mutedText: root.mutedText
+            primaryText: root.primaryText
+            secondaryText: root.secondaryText
+            borderColor: root.borderColor
+            inputColor: root.inputColor
+            activeTaskColor: root.activeTaskColor
+            surfaceColor: root.surfaceColor
+            riskColors: root.riskColors
         }
 
         QuickCommandsPage {
@@ -99,6 +138,11 @@ ApplicationWindow {
             fontZoom: root.fontZoom
             accent: root.accent
             panel: root.panel
+            mutedText: root.mutedText
+            primaryText: root.primaryText
+            secondaryText: root.secondaryText
+            borderColor: root.borderColor
+            inputColor: root.inputColor
         }
     }
 
@@ -107,6 +151,7 @@ ApplicationWindow {
         z: 1
         windowRoot: root
         doingLevel: root.doingLevel
+        darkAppearance: root.darkAppearance
         collapsed: root.collapsed
     }
 

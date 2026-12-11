@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Chat Notepad · Apple HIG UI states</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei UI", sans-serif;
+      font-synthesis: none;
+      --green: #26834a;
+      --yellow: #a36a00;
+      --coral: #c44f3b;
+      --page-bg: #f4f5f7;
+      --text: #202124;
+      --muted: #686d75;
+      --subtle: #858a91;
+      --surface: #ffffff;
+      --surface-raised: #fafbfc;
+      --surface-soft: #f6f7f8;
+      --border: #d8dade;
+      --divider: #e8eaed;
+      --body-text: #373b40;
+      --disabled: #898e95;
+      --lamp-post-color: #8b9690;
+    }
+    body[data-theme="dark"] {
+      color-scheme: dark;
+      --green: #58bd78;
+      --yellow: #e5b94f;
+      --coral: #f0846b;
+      --page-bg: #191c20;
+      --text: #eef0f2;
+      --muted: #b0b5bc;
+      --subtle: #90969e;
+      --surface: #25292e;
+      --surface-raised: #2c3137;
+      --surface-soft: #30353a;
+      --border: #41474f;
+      --divider: #3a4047;
+      --body-text: #e0e3e7;
+      --disabled: #969ca4;
+      --lamp-post-color: #748078;
+    }
+    body { color: var(--text); background: var(--page-bg); transition: color .2s, background .2s; }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-width: 320px; }
+    .page { max-width: 1440px; margin: auto; padding: 40px 32px 56px; }
+    .intro { display: flex; align-items: end; justify-content: space-between; gap: 24px; margin-bottom: 24px; }
+    .eyebrow { margin: 0 0 8px; color: var(--muted); font-size: 12px; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; }
+    h1 { margin: 0; font-size: 27px; line-height: 1.2; font-weight: 650; }
+    .intro p:last-child { margin: 8px 0 0; color: var(--muted); font-size: 14px; }
+    .controls { display: flex; align-items: center; gap: 10px; }
+    .segmented { padding: 3px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface-soft); }
+    .segmented button { border: 0; border-radius: 6px; padding: 8px 12px; color: var(--muted); background: transparent; font: inherit; cursor: pointer; }
+    .segmented button[aria-pressed="true"] { color: var(--text); background: var(--surface); box-shadow: 0 1px 3px #0002; }
+    .state-switch { display: none; }
+    .states { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; gap: 18px; }
+    .state { min-width: 0; }
+    .state-label { display: flex; align-items: center; gap: 8px; margin: 0 0 10px 2px; color: var(--muted); font-size: 13px; font-weight: 600; }
+    .state-label i { width: 9px; height: 9px; border-radius: 50%; background: var(--tone); }
+    .window { position: relative; overflow: hidden; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); box-shadow: 0 8px 28px #00000012, 0 1px 2px #00000010; }
+    .lamp-post { position: absolute; z-index: 2; top: 59px; bottom: 8px; left: 7px; width: 10px; border-left: 3px solid var(--lamp-post-color); pointer-events: none; }
+    .lamp-post::before { position: absolute; top: 0; left: -2px; width: 126px; height: 13px; border-top: 3px solid var(--lamp-post-color); border-left: 3px solid var(--lamp-post-color); border-radius: 9px 0 0 0; content: ""; }
+    .lamp-post::after { position: absolute; bottom: 0; left: -2px; width: 20px; height: 9px; border-bottom: 3px solid var(--lamp-post-color); border-left: 3px solid var(--lamp-post-color); border-radius: 0 0 0 6px; content: ""; }
+    .window.green { --tone: var(--green); --tone-soft: #edf6f0; --lamp-off: #dce6df; }
+    .window.yellow { --tone: var(--yellow); --tone-soft: #fbf4e6; --lamp-off: #ebe4d5; }
+    .window.coral { --tone: var(--coral); --tone-soft: #fbefed; --lamp-off: #eee0de; }
+    body[data-theme="dark"] .window.green { --tone-soft: #293a2f; --lamp-off: #3d493f; }
+    body[data-theme="dark"] .window.yellow { --tone-soft: #3b3527; --lamp-off: #4a4334; }
+    body[data-theme="dark"] .window.coral { --tone-soft: #3d2e2c; --lamp-off: #4b3835; }
+    .titlebar { display: flex; align-items: center; gap: 9px; height: 48px; padding: 0 14px; border-bottom: 1px solid var(--divider); }
+    .app-logo { display: block; width: 68px; height: 30px; object-fit: contain; object-position: left center; }
+    .version { color: var(--subtle); font-size: 11px; }
+    .session { margin-left: auto; color: var(--muted); font-size: 11px; }
+    .chrome { display: flex; gap: 5px; margin-left: 8px; }
+    .chrome span { width: 7px; height: 7px; border: 1px solid var(--subtle); border-radius: 50%; }
+    .content { padding: 14px 16px 13px; }
+    .topline { display: flex; align-items: center; gap: 12px; min-height: 47px; padding-top: 8px; }
+    .lamps { display: flex; gap: 7px; padding: 7px 9px; border: 1px solid var(--divider); border-radius: 9px; background: var(--surface-raised); }
+    .lamp { width: 14px; height: 14px; border-radius: 50%; background: var(--lamp-off); }
+    .lamp.on { background: var(--tone); box-shadow: inset 0 0 0 3px color-mix(in srgb, var(--tone) 22%, var(--surface)); }
+    .task-title { min-width: 0; flex: 1; font-size: 14px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .count { color: var(--tone); font-size: 12px; font-weight: 650; white-space: nowrap; }
+    .tabs { display: flex; gap: 18px; margin-top: 10px; border-bottom: 1px solid var(--divider); }
+    .tab { padding: 9px 1px 8px; color: var(--subtle); font-size: 12px; }
+    .tab.active { border-bottom: 2px solid var(--tone); color: var(--tone); font-weight: 650; }
+    .goal { margin: 12px 0 9px; padding: 10px 11px; border-radius: 7px; background: var(--surface-soft); }
+    .goal small, .notes-label { display: block; margin-bottom: 4px; color: var(--subtle); font-size: 10px; font-weight: 600; }
+    .goal div { color: var(--text); font-size: 12px; line-height: 1.4; }
+    .list-head { display: flex; justify-content: space-between; margin: 11px 1px 5px; color: var(--subtle); font-size: 10px; }
+    .tasks { display: grid; gap: 3px; }
+    .task { display: flex; align-items: flex-start; gap: 9px; min-height: 35px; padding: 8px 8px; border-radius: 6px; color: var(--body-text); font-size: 12px; line-height: 1.4; }
+    .task.current { background: var(--tone-soft); color: var(--tone); }
+    .task.done { color: var(--disabled); text-decoration: line-through; }
+    .check { flex: 0 0 14px; width: 14px; height: 14px; margin-top: 1px; display: grid; place-items: center; border: 1.5px solid var(--subtle); border-radius: 50%; color: white; font-size: 9px; }
+    .current .check { border-color: var(--tone); background: var(--tone); }
+    .done .check { border: 0; color: #348458; font-size: 15px; }
+    .task-copy { min-width: 0; flex: 1; }
+    .level { margin-left: auto; color: var(--subtle); font-size: 10px; white-space: nowrap; }
+    .level.critical { color: var(--coral); font-weight: 650; }
+    .progress { height: 4px; margin: 10px 1px 12px; overflow: hidden; border-radius: 4px; background: var(--divider); }
+    .progress span { display: block; width: 25%; height: 100%; border-radius: inherit; background: var(--tone); }
+    .add-row { display: flex; gap: 7px; }
+    .input { flex: 1; min-width: 0; padding: 9px 10px; border: 1px solid var(--border); border-radius: 7px; color: var(--subtle); font-size: 11px; }
+    .add { width: 34px; border: 0; border-radius: 7px; color: white; background: #30353a; font-size: 18px; }
+    .notes { margin-top: 12px; }
+    .note-box { min-height: 42px; padding: 9px 10px; border: 1px solid var(--border); border-radius: 7px; color: var(--subtle); font-size: 11px; }
+    .actions { display: flex; gap: 7px; margin-top: 11px; }
+    .actions button { flex: 1; min-width: 0; padding: 8px 4px; border: 1px solid var(--border); border-radius: 7px; color: var(--muted); background: var(--surface); font: inherit; font-size: 10px; white-space: nowrap; }
+    .actions button:first-child { color: var(--tone); }
+    @media (max-width: 980px) { .page { padding-inline: 20px; } .states { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 620px) {
+      .page { padding: 24px 14px 36px; }
+      .intro { align-items: flex-start; flex-direction: column; gap: 15px; }
+      h1 { font-size: 23px; }
+      .controls { align-items: flex-start; flex-wrap: wrap; }
+      .state-switch { display: flex; }
+      .states { display: block; }
+      .state { display: none; }
+      .state.selected { display: block; }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <header class="intro">
+      <div>
+        <p class="eyebrow">Chat Notepad · Interface study</p>
+        <h1>三种风险状态</h1>
+        <p>同一套桌面界面，以单一强调色标识当前任务等级。</p>
+      </div>
+      <div class="controls">
+        <nav class="segmented state-switch" aria-label="选择状态">
+          <button aria-pressed="true" data-state="green">一般</button>
+          <button aria-pressed="false" data-state="yellow">中度</button>
+          <button aria-pressed="false" data-state="coral">核心</button>
+        </nav>
+        <nav class="segmented" aria-label="界面背景">
+          <button aria-pressed="true" data-theme-choice="light">浅色</button>
+          <button aria-pressed="false" data-theme-choice="dark">深色</button>
+        </nav>
+      </div>
+    </header>
+    <section class="states" aria-label="风险状态预览">
+      <article class="state selected" data-panel="green">
+        <h2 class="state-label" style="--tone:var(--green)"><i></i>一般 · 1 级</h2>
+        <div class="window green">
+          <div class="lamp-post" aria-hidden="true"></div>
+          <div class="titlebar"><img class="app-logo" src="../../src/chat_notepad/qml/icon-titlebar.png" alt="手写彩虹 NotePad 标识"><span class="version">v2.1.2</span><span class="session">#a1b2</span><span class="chrome"><span></span><span></span><span></span></span></div>
+          <div class="content">
+            <div class="topline"><div class="lamps"><i class="lamp on"></i><i class="lamp"></i><i class="lamp"></i></div><div class="task-title">整理本轮工作</div><div class="count">1 / 4</div></div>
+            <div class="tabs"><div class="tab active">规划 / 待办</div><div class="tab">快捷命令</div></div>
+            <div class="goal"><small>目标</small><div>完成插件界面整理与交付</div></div>
+            <div class="list-head"><span>待办事项</span><span>4 项</span></div>
+            <div class="tasks"><div class="task current"><i class="check"></i><span class="task-copy">校对界面信息层级</span><span class="level">进行中</span></div><div class="task done"><i class="check">✓</i><span class="task-copy">整理 Apple HIG 提示词</span></div><div class="task"><i class="check"></i><span class="task-copy">调整任务行与留白</span></div><div class="task"><i class="check"></i><span class="task-copy">检查三种风险色</span></div></div>
+            <div class="progress"><span></span></div>
+            <div class="add-row"><div class="input">添加待办...</div><button class="add" aria-label="添加待办">+</button></div>
+            <div class="notes"><span class="notes-label">速记</span><div class="note-box">记录临时信息</div></div>
+            <div class="actions"><button>复制全部</button><button>清空已完成</button><button>重置</button></div>
+          </div>
+        </div>
+      </article>
+      <article class="state" data-panel="yellow">
+        <h2 class="state-label" style="--tone:var(--yellow)"><i></i>中度 · 2 级</h2>
+        <div class="window yellow">
+          <div class="lamp-post" aria-hidden="true"></div>
+          <div class="titlebar"><img class="app-logo" src="../../src/chat_notepad/qml/icon-titlebar.png" alt="手写彩虹 NotePad 标识"><span class="version">v2.1.2</span><span class="session">#a1b2</span><span class="chrome"><span></span><span></span><span></span></span></div>
+          <div class="content">
+            <div class="topline"><div class="lamps"><i class="lamp"></i><i class="lamp on"></i><i class="lamp"></i></div><div class="task-title">整理本轮工作</div><div class="count">1 / 4</div></div>
+            <div class="tabs"><div class="tab active">规划 / 待办</div><div class="tab">快捷命令</div></div>
+            <div class="goal"><small>目标</small><div>完成插件界面整理与交付</div></div>
+            <div class="list-head"><span>待办事项</span><span>4 项</span></div>
+            <div class="tasks"><div class="task current"><i class="check"></i><span class="task-copy">校对界面信息层级</span><span class="level">进行中</span></div><div class="task done"><i class="check">✓</i><span class="task-copy">整理 Apple HIG 提示词</span></div><div class="task"><i class="check"></i><span class="task-copy">调整任务行与留白</span><span class="level">! 中度</span></div><div class="task"><i class="check"></i><span class="task-copy">检查三种风险色</span></div></div>
+            <div class="progress"><span></span></div>
+            <div class="add-row"><div class="input">添加待办...</div><button class="add" aria-label="添加待办">+</button></div>
+            <div class="notes"><span class="notes-label">速记</span><div class="note-box">记录临时信息</div></div>
+            <div class="actions"><button>复制全部</button><button>清空已完成</button><button>重置</button></div>
+          </div>
+        </div>
+      </article>
+      <article class="state" data-panel="coral">
+        <h2 class="state-label" style="--tone:var(--coral)"><i></i>核心 · 3 级</h2>
+        <div class="window coral">
+          <div class="lamp-post" aria-hidden="true"></div>
+          <div class="titlebar"><img class="app-logo" src="../../src/chat_notepad/qml/icon-titlebar.png" alt="手写彩虹 NotePad 标识"><span class="version">v2.1.2</span><span class="session">#a1b2</span><span class="chrome"><span></span><span></span><span></span></span></div>
+          <div class="content">
+            <div class="topline"><div class="lamps"><i class="lamp"></i><i class="lamp"></i><i class="lamp on"></i></div><div class="task-title">整理本轮工作</div><div class="count">1 / 4</div></div>
+            <div class="tabs"><div class="tab active">规划 / 待办</div><div class="tab">快捷命令</div></div>
+            <div class="goal"><small>目标</small><div>完成插件界面整理与交付</div></div>
+            <div class="list-head"><span>待办事项</span><span>4 项</span></div>
+            <div class="tasks"><div class="task current"><i class="check"></i><span class="task-copy">校对界面信息层级</span><span class="level">进行中</span></div><div class="task done"><i class="check">✓</i><span class="task-copy">整理 Apple HIG 提示词</span></div><div class="task"><i class="check"></i><span class="task-copy">调整任务行与留白</span></div><div class="task"><i class="check"></i><span class="task-copy">重构跨模块状态同步</span><span class="level critical">!! 核心</span></div></div>
+            <div class="progress"><span></span></div>
+            <div class="add-row"><div class="input">添加待办...</div><button class="add" aria-label="添加待办">+</button></div>
+            <div class="notes"><span class="notes-label">速记</span><div class="note-box">记录临时信息</div></div>
+            <div class="actions"><button>复制全部</button><button>清空已完成</button><button>重置</button></div>
+          </div>
+        </div>
+      </article>
+    </section>
+  </main>
+  <script>
+    const buttons = [...document.querySelectorAll('.segmented button')];
+    const panels = [...document.querySelectorAll('.state')];
+    const stateButtons = buttons.filter(button => button.dataset.state);
+    const themeButtons = buttons.filter(button => button.dataset.themeChoice);
+    stateButtons.forEach(button => button.addEventListener('click', () => {
+      stateButtons.forEach(item => item.setAttribute('aria-pressed', String(item === button)));
+      panels.forEach(panel => panel.classList.toggle('selected', panel.dataset.panel === button.dataset.state));
+    }));
+    themeButtons.forEach(button => button.addEventListener('click', () => {
+      const theme = button.dataset.themeChoice;
+      document.body.dataset.theme = theme;
+      themeButtons.forEach(item => item.setAttribute('aria-pressed', String(item === button)));
+      try { localStorage.setItem('chat-notepad-preview-theme', theme); } catch {}
+    }));
+    try {
+      const savedTheme = localStorage.getItem('chat-notepad-preview-theme');
+      if (savedTheme === 'dark') themeButtons.find(button => button.dataset.themeChoice === 'dark').click();
+    } catch {}
+  </script>
+</body>
+</html>

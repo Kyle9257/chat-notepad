@@ -1,6 +1,6 @@
 {
   "name": "chat-notepad",
-  "version": "2.1.2",
+  "version": "2.2.0",
   "description": "Keep a native Windows task notepad beside AI agent conversations, with live goals, checklists, progress, notes, and reusable commands.",
   "author": {
     "name": "Kyle"
@@ -15,14 +15,16 @@
     "task-tracking",
     "notepad",
     "windows",
-    "winforms"
+    "python",
+    "pyside6",
+    "qml"
   ],
   "requires_local_executor": true,
   "skills": "./skills/",
   "interface": {
     "displayName": "Conversation Notepad",
     "shortDescription": "Track tasks in a desktop window",
-    "longDescription": "Conversation Notepad opens an always-on-top Windows companion for the current Codex conversation. Codex and the user can update goals, task status, progress, notes, and reusable commands while keeping each conversation isolated. It requires the Windows desktop executor because the interface runs locally with PowerShell and WinForms.",
+    "longDescription": "Conversation Notepad opens an always-on-top Windows companion for the current AI agent conversation. Track goals, tasks, progress, and notes in a Python, PySide6, and Qt Quick/QML desktop window. Each conversation keeps its own data.",
     "developerName": "Kyle",
     "category": "Productivity",
     "capabilities": [
