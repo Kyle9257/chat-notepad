@@ -62,6 +62,49 @@ Rectangle {
         }
     }
 
+    RowLayout {
+        visible: !header.collapsed
+        anchors.left: parent.left
+        anchors.leftMargin: 174
+        anchors.right: parent.right
+        anchors.rightMargin: 20
+        anchors.top: parent.top
+        anchors.topMargin: 91
+        height: 20
+        spacing: 6
+
+        Rectangle {
+            Layout.preferredWidth: 7
+            Layout.preferredHeight: 7
+            radius: 4
+            color: !header.modelBridge || header.modelBridge.runtimeStatus === "idle"
+                ? header.secondaryText
+                : header.modelBridge.runtimeStatus === "attention" ? "#f0846b" : header.accent
+        }
+        Label {
+            text: header.modelBridge ? header.modelBridge.bindingLabel : "未绑定当前对话"
+            color: header.secondaryText
+            font.pixelSize: 10 * header.fontZoom
+            elide: Text.ElideRight
+            Layout.preferredWidth: Math.min(120 * header.fontZoom, implicitWidth)
+        }
+        Label {
+            visible: text.length > 0
+            text: header.modelBridge ? header.modelBridge.workspaceLabel : ""
+            color: header.secondaryText
+            font.pixelSize: 10 * header.fontZoom
+            elide: Text.ElideRight
+            Layout.preferredWidth: Math.min(90 * header.fontZoom, implicitWidth)
+        }
+        Label {
+            text: header.modelBridge ? header.modelBridge.currentActivity : ""
+            color: header.primaryText
+            font.pixelSize: 10 * header.fontZoom
+            elide: Text.ElideRight
+            Layout.fillWidth: true
+        }
+    }
+
 //信号灯外壳
     Rectangle {
         visible: !header.collapsed

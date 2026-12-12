@@ -9,17 +9,17 @@
  * @module chat-notepad
  */
 
-import { spawn } from 'node:child_process'
-import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync } from 'node:fs'
-import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { dataDirectory, INSTALL_HINT, resolveExecutable, runForConversation, syncContext } from './lib/desktop-cli.js'
+import { contextPayload, requireConversationContext } from './lib/host-context.js'
+import { registerSessionSync } from './lib/session-sync.js'
+import { registerWindowEventBridge } from './lib/window-events.js'
 
 /** Cordis 插件名。 */
 export const name = 'chat-notepad'
 /** 需要的能力：skill 目录 + 工具注册表。 */
-export const inject = ['skills', 'tools']
+export const inject = ['skills', 'tools', 'sessions']
 
 /** Skill 名（kebab-case，DSH 的 skill 命名规则）。 */
 const SKILL_NAME = 'chat-notepad'
@@ -39,78 +39,6 @@ const SKILL_DESCRIPTION = '对话记事本：在对话旁弹出一个始终置�
 
 /** 工具动作与 CLI 子命令的对应关系，同时是给模型看的动作清单。 */
 const ACTIONS = ['open', 'plan', 'add', 'sub', 'level', 'start', 'done', 'todo', 'note', 'list', 'close', 'windows']
-
-/** 未安装桌面程序时返回给模型的处置说明。 */
-const INSTALL_HINT = '没找到 Chat Notepad 桌面程序（%LOCALAPPDATA%\\ChatNotepad）。'
-  + '它的界面是本地 Python + Qt 窗口，需要先安装 Windows 便携包：'
-  + '到 https://github.com/Kyle9257/chat-notepad/releases/latest/download/chat-notepad-windows-x64.zip 下载便携包，'
-  + '解压后运行包内 install_portable.ps1；或用环境变量 CHAT_NOTEPAD_EXE 指向 chat-notepad.exe。'
-  + '本插件的全部动作都经由这个命令行，装好之前窗口和清单都不会出现。'
-
-/**
- * 会话数据文件所在目录：一个会话一份 JSON，与工作区无关，换项目也不串。
- * @returns 数据目录的绝对路径。
- */
-function dataDirectory() {
-  const base = process.env.LOCALAPPDATA || join(homedir(), 'AppData', 'Local')
-  return join(base, 'ChatNotepad', 'data', 'sessions')
-}
-
-/**
- * 与便携包 CLI 一致的会话短码：sha256(session) 前 8 位十六进制。
- * @param sessionId - DSH 会话 id。
- * @returns 8 位短码。
- */
-function sessionShortId(sessionId) {
-  return createHash('sha256').update(sessionId, 'utf8').digest('hex').slice(0, 8)
-}
-
-/**
- * 定位便携包里的 chat-notepad.exe：环境变量 → 安装目录的 active.txt → versions 下最新版本。
- * @returns 可执行文件路径，未安装时返回 undefined。
- */
-function resolveExecutable() {
-  const override = process.env.CHAT_NOTEPAD_EXE
-  if (override && existsSync(override)) return override
-  if (process.platform !== 'win32') return undefined
-  const root = join(process.env.LOCALAPPDATA || join(homedir(), 'AppData', 'Local'), 'ChatNotepad')
-  const activePath = join(root, 'active.txt')
-  if (existsSync(activePath)) {
-    const version = readFileSync(activePath, 'ascii').trim()
-    const executable = join(root, 'versions', version, 'chat-notepad.exe')
-    if (version && existsSync(executable)) return executable
-  }
-  return undefined
-}
-
-/**
- * 执行一次 CLI 调用，把 stdout 与 stderr 合成一段文本。
- * @param executable - chat-notepad.exe 路径。
- * @param argv - 位置动作与选项。
- * @returns 退出码与输出文本。
- */
-function runCli(executable, argv) {
-  return new Promise(resolve => {
-    const child = spawn(executable, argv, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
-    let output = ''
-    const timer = setTimeout(() => {
-      child.kill()
-      output += '\n（命令超时，已终止）'
-    }, 20000)
-    child.stdout.setEncoding('utf8')
-    child.stderr.setEncoding('utf8')
-    child.stdout.on('data', chunk => { output += chunk })
-    child.stderr.on('data', chunk => { output += chunk })
-    child.on('error', error => {
-      clearTimeout(timer)
-      resolve({ code: 1, output: `${output}\n${error.message}`.trim() })
-    })
-    child.on('close', code => {
-      clearTimeout(timer)
-      resolve({ code: code ?? 1, output: output.trim() })
-    })
-  })
-}
 
 /**
  * 把一次工具调用翻译成 CLI 参数序列；`plan` 会拆成「写目标」和「写清单」两次调用。
@@ -213,19 +141,21 @@ const notepadTool = {
     if (process.platform !== 'win32') {
       return { ok: false, output: '对话记事本的界面是 Windows 桌面窗口，当前宿主不是 Windows，无法开窗。' }
     }
-    const sessionId = exec.agent?.id
-    if (!sessionId) throw new Error('chat_notepad 需要会话身份：这次调用没有归属的 agent session。')
+    const context = requireConversationContext(exec)
     const commands = planCommands(action, args)
     if (commands.length === 0) throw new Error('这个动作没有可执行内容：plan 至少要给 goal 或 tasks 之一。')
     const executable = resolveExecutable()
     if (!executable) return { ok: false, output: INSTALL_HINT }
-    const directory = dataDirectory()
-    mkdirSync(directory, { recursive: true })
-    const dataPath = join(directory, `${sessionShortId(sessionId)}.json`)
-    const base = ['--data', dataPath, '--session', sessionId]
+    const title = typeof args.title === 'string' ? args.title.trim() : ''
+    const contextResult = await syncContext(executable, context, contextPayload(context, {
+      title,
+      status: 'working',
+      activity: action === 'open' ? '记事本已连接当前对话' : `正在同步 ${action}`,
+    }))
+    if (contextResult.code !== 0) return { ok: false, output: contextResult.output }
     const collected = []
     for (const argv of commands) {
-      const result = await runCli(executable, [...argv, ...base])
+      const result = await runForConversation(executable, context.conversationId, argv)
       collected.push(result.output)
       if (result.code !== 0) {
         return { ok: false, output: collected.filter(Boolean).join('\n') || `命令以退出码 ${result.code} 结束。` }
@@ -275,4 +205,9 @@ const provider = {
 export function apply(ctx) {
   ctx.skills.registerProvider(() => provider)
   ctx.tools.register(notepadTool)
+  const executable = resolveExecutable()
+  if (executable) {
+    ctx.effect(() => registerSessionSync(ctx, executable), 'chat-notepad: conversation lifecycle sync')
+    ctx.effect(() => registerWindowEventBridge(ctx, dataDirectory()), 'chat-notepad: desktop window events')
+  }
 }

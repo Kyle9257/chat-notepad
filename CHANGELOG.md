@@ -2,6 +2,19 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [Unreleased]
+
+### 新增
+
+- DSH 会话身份统一取 `exec.agent.session.id`，不再将 Agent 实例 ID 当作对话 ID；窗口保存宿主、对话、Agent、工作区和运行状态。
+- 订阅 DSH `session/event` 与 `agent/assistant-stream` 更新当前请求、工具活动和 Agent 状态；使用独立适配模块及生命周期 disposer。
+- 桌面窗口的目标、速记和任务编辑通过 JSONL 结构化事件回传插件进程，避免依赖扫描桌面窗口模拟输入。
+- 任务页标题区展示绑定 Agent、工作区和最近活动；旧 JSON 不含新字段时仍可正常读取。
+
+### 修复
+
+- Python 任务等级服务恢复到文档约定的 1–4 级，与 `!!!` 重构等级和 CLI 提示保持一致。
+
 ## [2.2.0] - 2026-12-11
 
 ### 新增

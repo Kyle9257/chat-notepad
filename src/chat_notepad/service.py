@@ -11,9 +11,9 @@ import secrets
 import subprocess
 import sys
 import time
-from typing import Iterable
+from typing import Any, Iterable, Mapping
 
-from .models import NotepadData, Task
+from .models import BindingContext, ConversationContext, NotepadData, RuntimeContext, Task
 from .storage import load_notepad, save_notepad
 
 
@@ -120,8 +120,7 @@ class NotepadService:
 
     def add(self, text: str) -> Task:
         match = re.match(r"^([!！]{1,3})\s*(.+)$", text.strip())
-        # Three risk levels: no prefix=green, !=yellow, !! or more=red.
-        level = min(3, len(match.group(1)) + 1) if match else 1
+        level = min(4, len(match.group(1)) + 1) if match else 1
         body = match.group(2).strip() if match else re.sub(r"^[-*]\s*", "", text.strip()).strip()
         if not body:
             raise ValueError("missing task text")
@@ -170,6 +169,23 @@ class NotepadService:
         data.title = title
         self.update(data)
 
+    def update_context(self, payload: Mapping[str, Any]) -> NotepadData:
+        data = self.read()
+        if "binding" in payload:
+            data.binding = BindingContext.from_mapping(payload.get("binding"))
+        if "conversation" in payload:
+            incoming = ConversationContext.from_mapping(payload.get("conversation"))
+            if incoming.title:
+                data.conversation.title = incoming.title
+            if incoming.current_request:
+                data.conversation.current_request = incoming.current_request
+            if incoming.last_turn_id:
+                data.conversation.last_turn_id = incoming.last_turn_id
+        if "runtime" in payload:
+            data.runtime = RuntimeContext.from_mapping(payload.get("runtime"))
+        self.update(data)
+        return data
+
     def remove(self, key: str) -> Task:
         data = self.read()
         task = self.resolve(key, data)
@@ -192,8 +208,8 @@ class NotepadService:
         return original
 
     def set_level(self, key: str, level: int) -> Task:
-        if not 1 <= level <= 3:
-            raise ValueError("level must be 1-3")
+        if not 1 <= level <= 4:
+            raise ValueError("level must be 1-4")
         data = self.read()
         task = self.resolve(key, data)
         task.level = level
@@ -213,7 +229,7 @@ class NotepadService:
         new_tasks: list[Task] = []
         for line in lines:
             match = re.match(r"^([!！]{1,3})\s*(.+)$", line.strip())
-            level = min(3, len(match.group(1)) + 1) if match else min(3, parent.level)
+            level = min(4, len(match.group(1)) + 1) if match else min(4, parent.level)
             body = match.group(2).strip() if match else re.sub(r"^[-*]\s*", "", line.strip()).strip()
             if not body:
                 continue

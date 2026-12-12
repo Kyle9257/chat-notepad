@@ -41,6 +41,7 @@ def main() -> int:
     parser.add_argument("--data", type=Path)
     parser.add_argument("--session", default=os.getenv("CODEX_THREAD_ID") or os.getenv("CODEX_SESSION_ID", ""))
     parser.add_argument("--title", default="")
+    parser.add_argument("--context-json", default="")
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args()
     path = args.data or session_data_path(Path.cwd(), args.session)
@@ -89,6 +90,14 @@ def main() -> int:
             data = service.read()
             data.notes = data.notes.rstrip() + "\n" + value[1:].strip() if value.startswith("+") else value
             service.update(data); print("NOTES_UPDATED")
+        elif action == "context":
+            if not args.context_json:
+                raise ValueError("context requires --context-json")
+            payload = json.loads(args.context_json)
+            if not isinstance(payload, dict):
+                raise ValueError("context payload must be an object")
+            data = service.update_context(payload)
+            print(f"CONTEXT_UPDATED: {data.binding.status} {data.runtime.status}")
         elif action == "add":
             task = service.add(value); print(f"ADDED id={task.id} level={task.level} status={task.status} : {task.text}")
         elif action == "addmany":
@@ -105,7 +114,7 @@ def main() -> int:
                 print(f"ADDED_MANY_SUB added={len(tasks)} ids={','.join(task.id for task in tasks)}")
         elif action == "level":
             if len(args.arg) != 2:
-                raise ValueError("usage: level <id|number> <1-3>")
+                raise ValueError("usage: level <id|number> <1-4>")
             task = service.set_level(args.arg[0], int(args.arg[1]))
             print(f"LEVEL_SET: L{task.level} : {task.text}")
         elif action == "title":
@@ -212,7 +221,7 @@ def main() -> int:
         else:
             print(f"ERROR: unsupported command: {action}", file=sys.stderr)
             return 2
-    except (KeyError, ValueError) as error:
+    except (json.JSONDecodeError, KeyError, ValueError) as error:
         print(f"ERROR: {error}", file=sys.stderr)
         return 1
     return 0

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import json
 from pathlib import Path
 import subprocess
 import sys
@@ -49,6 +50,23 @@ class CliEncodingTests(unittest.TestCase):
             self.assertEqual(listed.returncode, 0, listed.stderr.decode("utf-8", "replace"))
             # Decoding as UTF-8 is the assertion: a GBK byte stream would raise or produce 乱码.
             self.assertIn("中文目标", listed.stdout.decode("utf-8"))
+
+    def test_context_command_persists_binding_and_runtime_state(self) -> None:
+        repository = Path(__file__).resolve().parents[1]
+        env = dict(os.environ)
+        env["PYTHONPATH"] = str(repository / "src")
+        payload = '{"binding":{"host":"dsh","conversationId":"thread-1","agentId":"agent-1","workspace":"D:/repo","status":"bound"},"runtime":{"status":"tool","activity":"Running tests","tool":"exec"}}'
+        with tempfile.TemporaryDirectory() as directory:
+            data = Path(directory) / "notepad.json"
+            result = self._run(
+                [sys.executable, "-m", "chat_notepad", "context", "--context-json", payload,
+                 "--data", str(data), "--session", "thread-1"], env,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr.decode("utf-8", "replace"))
+            stored = json.loads(data.read_text(encoding="utf-8"))
+            self.assertEqual(stored["session"], "thread-1")
+            self.assertEqual(stored["binding"]["conversationId"], "thread-1")
+            self.assertEqual(stored["runtime"]["tool"], "exec")
 
 
 if __name__ == "__main__":

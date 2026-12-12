@@ -20,8 +20,12 @@
     "dsh": ">=0.2.2-rc.5 <0.3.0",
     "node": ">=20"
   },
+  "scripts": {
+    "test": "node --test tests/*.test.mjs"
+  },
   "files": [
     "index.js",
+    "lib/*.js",
     "cordis.patch.yml",
     "locale/*.json",
     "skills/chat-notepad/SKILL.md",

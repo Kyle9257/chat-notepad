@@ -10,6 +10,7 @@ from PySide6.QtCore import QAbstractListModel, QModelIndex, Property, Qt, Slot, 
 from PySide6.QtGui import QGuiApplication
 
 from .models import QuickCommand, Task
+from .event_bus import append_window_event
 from .service import NotepadService
 from .storage import load_quick_commands, save_quick_commands
 
@@ -58,6 +59,27 @@ class TaskListModel(QAbstractListModel):
     def title(self) -> str:
         return self._notepad.title
 
+    @Property(str, notify=fieldsChanged)
+    def bindingLabel(self) -> str:
+        binding = self._notepad.binding
+        if binding.status != "bound":
+            return "未绑定当前对话"
+        agent = binding.agent_id[:8] if binding.agent_id else "Agent"
+        return f"{binding.host or 'Agent'} · {agent}"
+
+    @Property(str, notify=fieldsChanged)
+    def workspaceLabel(self) -> str:
+        workspace = self._notepad.binding.workspace.rstrip("/\\")
+        return Path(workspace).name if workspace else ""
+
+    @Property(str, notify=fieldsChanged)
+    def runtimeStatus(self) -> str:
+        return self._notepad.runtime.status
+
+    @Property(str, notify=fieldsChanged)
+    def currentActivity(self) -> str:
+        return self._notepad.runtime.activity or self._notepad.conversation.current_request
+
     def roleNames(self) -> dict[int, bytes]:
         return {
             self.IdRole: b"taskId",
@@ -100,6 +122,7 @@ class TaskListModel(QAbstractListModel):
         self.service.update(self._notepad)
         self._notepad = self.service.read()
         self.fieldsChanged.emit()
+        append_window_event(self.service.path, "goal.changed", {"goal": value})
 
     @Slot(str)
     def setNotes(self, value: str) -> None:
@@ -108,6 +131,7 @@ class TaskListModel(QAbstractListModel):
         self.service.update(self._notepad)
         self._notepad = self.service.read()
         self.fieldsChanged.emit()
+        append_window_event(self.service.path, "notes.changed", {"notes": value})
 
     @Slot(str, str)
     def setTaskText(self, task_id: str, text: str) -> None:
@@ -122,6 +146,7 @@ class TaskListModel(QAbstractListModel):
             data.steps = [item for item in data.steps if item.id not in ids]
         self.service.update(data)
         self.reload()
+        append_window_event(self.service.path, "task.text.changed", {"taskId": task_id, "text": text.strip()})
 
     @Slot(str)
     def cycleStatus(self, task_id: str) -> None:
@@ -131,6 +156,7 @@ class TaskListModel(QAbstractListModel):
         following = {"todo": "doing", "doing": "done", "done": "todo"}[task.status]
         self.service.set_status(task_id, following)
         self.reload()
+        append_window_event(self.service.path, "task.status.changed", {"taskId": task_id, "status": following})
 
     @Slot(str, str)
     def setStatus(self, task_id: str, status: str) -> None:
@@ -164,17 +190,21 @@ class TaskListModel(QAbstractListModel):
 
         self.changed.emit()
         self.fieldsChanged.emit()
+        append_window_event(self.service.path, "task.status.changed", {"taskId": task_id, "status": status})
 
     @Slot(str, int)
     def setLevel(self, task_id: str, level: int) -> None:
         self.service.set_level(task_id, level)
         self.reload()
+        append_window_event(self.service.path, "task.level.changed", {"taskId": task_id, "level": level})
 
     @Slot(str, str)
     def addSubtask(self, parent_id: str, text: str) -> None:
         if text.strip():
-            self.service.add_subtasks(parent_id, [text])
+            tasks = self.service.add_subtasks(parent_id, [text])
             self.reload()
+            for task in tasks:
+                append_window_event(self.service.path, "task.added", {"taskId": task.id, "parentId": parent_id})
 
     @Slot(str)
     def removeTask(self, task_id: str) -> None:
@@ -182,6 +212,7 @@ class TaskListModel(QAbstractListModel):
         data.steps = [task for task in data.steps if task.id != task_id and task.parent != task_id]
         self.service.update(data)
         self.reload()
+        append_window_event(self.service.path, "task.removed", {"taskId": task_id})
 
     @Slot(str, str)
     def moveTask(self, task_id: str, before_id: str) -> None:

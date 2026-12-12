@@ -69,12 +69,93 @@ class Task:
 
 
 @dataclass(slots=True)
+class BindingContext:
+    host: str = ""
+    conversation_id: str = ""
+    agent_id: str = ""
+    workspace: str = ""
+    status: str = "unbound"
+
+    @classmethod
+    def from_mapping(cls, value: Any) -> BindingContext:
+        source = value if isinstance(value, Mapping) else {}
+        return cls(
+            host=_text(source.get("host")),
+            conversation_id=_text(source.get("conversationId")),
+            agent_id=_text(source.get("agentId")),
+            workspace=_text(source.get("workspace")),
+            status=_text(source.get("status")) or "unbound",
+        )
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "host": self.host,
+            "conversationId": self.conversation_id,
+            "agentId": self.agent_id,
+            "workspace": self.workspace,
+            "status": self.status,
+        }
+
+
+@dataclass(slots=True)
+class ConversationContext:
+    title: str = ""
+    current_request: str = ""
+    last_turn_id: str = ""
+
+    @classmethod
+    def from_mapping(cls, value: Any) -> ConversationContext:
+        source = value if isinstance(value, Mapping) else {}
+        return cls(
+            title=_text(source.get("title")),
+            current_request=_text(source.get("currentRequest")),
+            last_turn_id=_text(source.get("lastTurnId")),
+        )
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "title": self.title,
+            "currentRequest": self.current_request,
+            "lastTurnId": self.last_turn_id,
+        }
+
+
+@dataclass(slots=True)
+class RuntimeContext:
+    status: str = "idle"
+    activity: str = ""
+    tool: str = ""
+    updated: str = ""
+
+    @classmethod
+    def from_mapping(cls, value: Any) -> RuntimeContext:
+        source = value if isinstance(value, Mapping) else {}
+        return cls(
+            status=_text(source.get("status")) or "idle",
+            activity=_text(source.get("activity")),
+            tool=_text(source.get("tool")),
+            updated=_text(source.get("updated")),
+        )
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "status": self.status,
+            "activity": self.activity,
+            "tool": self.tool,
+            "updated": self.updated,
+        }
+
+
+@dataclass(slots=True)
 class NotepadData:
     session: str = ""
     title: str = ""
     goal: str = ""
     steps: list[Task] = field(default_factory=list)
     notes: str = ""
+    binding: BindingContext = field(default_factory=BindingContext)
+    conversation: ConversationContext = field(default_factory=ConversationContext)
+    runtime: RuntimeContext = field(default_factory=RuntimeContext)
 
     @classmethod
     def from_mapping(cls, value: Any) -> NotepadData:
@@ -117,6 +198,9 @@ class NotepadData:
             goal=_text(value.get("goal")),
             steps=tasks,
             notes=_text(value.get("notes")),
+            binding=BindingContext.from_mapping(value.get("binding")),
+            conversation=ConversationContext.from_mapping(value.get("conversation")),
+            runtime=RuntimeContext.from_mapping(value.get("runtime")),
         )
 
     def to_dict(self, *, updated: str | None = None) -> dict[str, Any]:
@@ -127,6 +211,12 @@ class NotepadData:
             "steps": [task.to_dict() for task in self.steps],
             "notes": self.notes,
         }
+        if self.binding != BindingContext():
+            result["binding"] = self.binding.to_dict()
+        if self.conversation != ConversationContext():
+            result["conversation"] = self.conversation.to_dict()
+        if self.runtime != RuntimeContext():
+            result["runtime"] = self.runtime.to_dict()
         if updated is not None:
             result["updated"] = updated
         return result

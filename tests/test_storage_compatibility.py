@@ -96,6 +96,24 @@ class NotepadCompatibilityTests(unittest.TestCase):
             self.assertRegex(persisted["updated"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$")
             self.assertEqual(load_notepad(path), data)
 
+    def test_agent_context_round_trip_is_optional_and_backward_compatible(self) -> None:
+        legacy = NotepadData.from_mapping({"goal": "legacy"})
+        self.assertNotIn("binding", legacy.to_dict())
+
+        enriched = NotepadData.from_mapping({
+            "binding": {
+                "host": "dsh", "conversationId": "thread-1", "agentId": "agent-1",
+                "workspace": "D:/repo", "status": "bound",
+            },
+            "conversation": {"title": "Task", "currentRequest": "Implement", "lastTurnId": "turn-2"},
+            "runtime": {"status": "tool", "activity": "Running tests", "tool": "exec", "updated": "now"},
+        })
+
+        encoded = enriched.to_dict()
+        self.assertEqual(encoded["binding"]["conversationId"], "thread-1")
+        self.assertEqual(encoded["conversation"]["currentRequest"], "Implement")
+        self.assertEqual(encoded["runtime"]["tool"], "exec")
+
 
 class AuxiliaryFormatCompatibilityTests(unittest.TestCase):
     def test_quick_command_defaults_and_field_names_match_existing_store(self) -> None:
