@@ -14,6 +14,7 @@
 ### 修复
 
 - 统一任务分级为与绿、黄、红三盏灯对应的 1–3 级；旧数据的 4 级与旧 `!!!` 前缀兼容归入 3 级。
+- **发版后版本号还显示旧值**：skill 元数据里的版本原先写死成 `2.1.2`，2.2.0 发版后 DSH 里仍显示旧版本；现在直接读 `package.json`，并新增测试与 Release 校验，保证 `plugin.json`、`.codex-plugin/plugin.json`、`.agents/plugins/marketplace.json`、`package.json`、`pyproject.toml`、`SKILL.md` 的版本一致。
 
 ## [2.2.0] - 2026-12-11
 

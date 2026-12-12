@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import { dataDirectory, INSTALL_HINT, resolveExecutable, runForConversation, syncContext } from './lib/desktop-cli.js'
 import { contextPayload, requireConversationContext } from './lib/host-context.js'
+import { packageAuthor, packageVersion } from './lib/package-meta.js'
 import { registerSessionSync } from './lib/session-sync.js'
 import { registerWindowEventBridge } from './lib/window-events.js'
 
@@ -194,7 +195,7 @@ const provider = {
       source: 'bundled',
       resourceBase: RESOURCE_BASE,
       content,
-      metadata: { version: '2.1.2', author: 'Kyle' },
+      metadata: { version: packageVersion, author: packageAuthor },
     }
   },
 }

@@ -24,6 +24,8 @@ dsh plugin --profile <你的 profile> add github:Kyle9257/chat-notepad
 
 也可以在 **插件 → 添加插件** 里填 `github:Kyle9257/chat-notepad`。装好后会多出 `chat-notepad` 技能和 `chat_notepad` 工具（`open` / `plan` / `add` / `sub` / `level` / `start` / `done` / `todo` / `note` / `list` / `close` / `windows`）。
 
+> **更新**：DeepSeek Harness 安装的插件是固定副本，不会自动跟随仓库更新，也没有后台检查新版本；有新版本时重新执行一次 `dsh plugin --profile <你的 profile> add github:Kyle9257/chat-notepad` 覆盖安装即可。以本地目录方式安装（profile 的 `package.json` 里是 `link:D:/...`）时，插件直接读该目录，改完代码重启 DSH 就生效，不需要重新安装。
+
 ### Codex
 
 复制本网页链接，告诉 agent 安装此插件；技能内容与 DSH 侧共用同一份 `skills/chat-notepad`。

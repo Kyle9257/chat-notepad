@@ -85,12 +85,24 @@ jobs:
           fi
 
           python - <<'PY'
-          import json, pathlib, tomllib
+          import json, pathlib, re, tomllib
+
+          def skill_version():
+              text = pathlib.Path('skills/chat-notepad/SKILL.md').read_text(encoding='utf-8-sig')
+              frontmatter = text.split('---')[1] if text.startswith('---') else ''
+              match = re.search(r'^\s+version:\s*"([^"]+)"', frontmatter, re.MULTILINE)
+              if not match:
+                  raise SystemExit('SKILL.md 的 metadata.version 缺失')
+              return match.group(1)
+
+          marketplace = json.loads(pathlib.Path('.agents/plugins/marketplace.json').read_text(encoding='utf-8'))
           versions = {
               'plugin.json': json.loads(pathlib.Path('plugin.json').read_text(encoding='utf-8'))['version'],
               '.codex-plugin/plugin.json': json.loads(pathlib.Path('.codex-plugin/plugin.json').read_text(encoding='utf-8'))['version'],
+              '.agents/plugins/marketplace.json': marketplace['plugins'][0]['version'],
               'package.json': json.loads(pathlib.Path('package.json').read_text(encoding='utf-8'))['version'],
               'pyproject.toml': tomllib.loads(pathlib.Path('pyproject.toml').read_text(encoding='utf-8'))['project']['version'],
+              'skills/chat-notepad/SKILL.md': skill_version(),
           }
           unique = sorted(set(versions.values()))
           if len(unique) != 1:
