@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Conversation notepad",
-    "description": "Opens an always-on-top Windows desktop window beside each conversation, showing the live goal, four-level checklist and progress. Say “open the notepad” once installed; the model can also call the chat_notepad tool directly to open the window, write the plan, change a task's state or read the real progress. The window is the repository's Python + PySide6 portable package, which must be installed first, and it is Windows only; without it the tool returns the install steps."
+    "description": "Opens an always-on-top Windows desktop window beside each conversation, showing the live goal, three-level checklist and progress. Say “open the notepad” once installed; the model can also call the chat_notepad tool directly to open the window, write the plan, change a task's state or read the real progress. The window is the repository's Python + PySide6 portable package, which must be installed first, and it is Windows only; without it the tool returns the install steps."
   }
 }

@@ -20,16 +20,16 @@ function Get-StepById([string]$id) {
     return $null
 }
 
-# 任务分级 1-4：数据层已归一化，这里只兜底（GUI 自己拼的对象可能没有 level）
+# 任务分级 1-3：数据层已归一化，这里只兜底（GUI 自己拼的对象可能没有 level）
 function Get-StepLevel($s) {
     $v = 1
-    try { $v = [Math]::Min(4, [Math]::Max(1, [int]$s.level)) } catch { }
+    try { $v = [Math]::Min(3, [Math]::Max(1, [int]$s.level)) } catch { }
     return $v
 }
 
-# 分级标记：2/3/4 级在编号前带 !、!!、!!!，与 addmany 行首前缀语法呼应
+# 分级标记：2/3 级在编号前带 ! / !!，与 addmany 行首前缀语法呼应
 function Get-LevelMark([int]$lv) {
-    switch ($lv) { 2 { '! ' } 3 { '!! ' } 4 { '!!! ' } default { '' } }
+    switch ($lv) { 2 { '! ' } 3 { '!! ' } default { '' } }
 }
 
 # 界面骨架当前皮肤跟随 doing 项的分级，状态本身住在 state-app.ps1 的 $script:Ui。
@@ -132,7 +132,7 @@ function RenderStats {
 
 # ---------------- 单行的外观 ----------------
 # 配色规则：每行按「写入规划时定下的等级」固定取色，与当前执行到哪一行无关。
-#   L1 一般 → 默认灰阶（二级更暗）；L2 黄 / L3 橙红 / L4 紫，todo / doing / done 全程不变
+#   L1 一般 → 默认灰阶（二级更暗）；L2 黄 / L3 红，todo / doing / done 全程不变
 # 状态只影响表达方式：done 加删除线并把颜色压暗一档，doing 加光条与呼吸。
 function Set-RowLook([string]$id) {
     if (-not $script:Ui.rowCtl.ContainsKey($id)) { return }

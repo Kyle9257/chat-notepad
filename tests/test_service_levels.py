@@ -12,7 +12,7 @@ class NotepadServiceLevelTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             service = NotepadService(Path(directory) / "notepad.json")
 
-            for prefix, expected_level in (("", 1), ("!", 2), ("!!", 3), ("!!!", 4)):
+            for prefix, expected_level in (("", 1), ("!", 2), ("!!", 3), ("!!!", 3)):
                 with self.subTest(prefix=prefix or "(none)"):
                     task = service.add(f"{prefix}sample")
 
@@ -23,14 +23,14 @@ class NotepadServiceLevelTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             service = NotepadService(Path(directory) / "notepad.json")
             parent = service.add("parent")
-            service.set_level(parent.id, 4)
+            service.set_level(parent.id, 3)
 
             subtasks = service.add_subtasks(
                 parent.id,
                 ["plain", "!general", "!!key change", "!!!refactor"],
             )
 
-            self.assertEqual([task.level for task in subtasks], [4, 2, 3, 4])
+            self.assertEqual([task.level for task in subtasks], [3, 2, 3, 3])
             self.assertEqual(
                 [task.text for task in subtasks],
                 ["plain", "general", "key change", "refactor"],
@@ -45,6 +45,13 @@ class NotepadServiceLevelTests(unittest.TestCase):
 
             self.assertEqual((parent.text, parent.level), ("parent", 3))
             self.assertEqual((child.text, child.level), ("child", 2))
+
+    def test_fourth_level_is_rejected_by_service(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            service = NotepadService(Path(directory) / "notepad.json")
+
+            with self.assertRaisesRegex(ValueError, "1-3"):
+                service.add("invalid", 4)
 
 
 if __name__ == "__main__":

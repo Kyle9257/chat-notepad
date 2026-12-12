@@ -49,7 +49,7 @@ class Task:
         if status not in _TASK_STATUSES:
             status = "todo"
 
-        level = min(4, max(1, _integer(value.get("level"), 1)))
+        level = min(3, max(1, _integer(value.get("level"), 1)))
         return cls(
             id=_text(value.get("id")),
             text=text,

@@ -51,9 +51,9 @@ class NotepadCompatibilityTests(unittest.TestCase):
         )
 
         self.assertEqual([task.text for task in data.steps], ["Parent", "Child", "Orphan", "Duplicate id"])
-        self.assertEqual(data.steps[0].level, 4)
+        self.assertEqual(data.steps[0].level, 3)
         self.assertEqual(data.steps[1].status, "todo")
-        self.assertEqual(data.steps[1].level, 4)
+        self.assertEqual(data.steps[1].level, 3)
         self.assertEqual(data.steps[1].parent, "parent")
         self.assertEqual(data.steps[2].parent, "")
         self.assertEqual(data.steps[3].parent, "")

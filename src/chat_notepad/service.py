@@ -120,9 +120,9 @@ class NotepadService:
 
     def add(self, text: str, level: int | None = None) -> Task:
         match = re.match(r"^([!！]{1,3})\s*(.+)$", text.strip())
-        parsed_level = min(4, len(match.group(1)) + 1) if match else 1
-        if level is not None and not 1 <= level <= 4:
-            raise ValueError("level must be 1-4")
+        parsed_level = min(3, len(match.group(1)) + 1) if match else 1
+        if level is not None and not 1 <= level <= 3:
+            raise ValueError("level must be 1-3")
         task_level = level if level is not None else parsed_level
         body = match.group(2).strip() if match else re.sub(r"^[-*]\s*", "", text.strip()).strip()
         if not body:
@@ -211,8 +211,8 @@ class NotepadService:
         return original
 
     def set_level(self, key: str, level: int) -> Task:
-        if not 1 <= level <= 4:
-            raise ValueError("level must be 1-4")
+        if not 1 <= level <= 3:
+            raise ValueError("level must be 1-3")
         data = self.read()
         task = self.resolve(key, data)
         task.level = level
@@ -225,8 +225,8 @@ class NotepadService:
         lines: Iterable[str],
         level: int | None = None,
     ) -> list[Task]:
-        if level is not None and not 1 <= level <= 4:
-            raise ValueError("level must be 1-4")
+        if level is not None and not 1 <= level <= 3:
+            raise ValueError("level must be 1-3")
         data = self.read()
         parent = self.resolve(parent_key, data)
         if parent.parent:
@@ -242,7 +242,7 @@ class NotepadService:
             task_level = (
                 level
                 if level is not None
-                else min(4, len(match.group(1)) + 1) if match else min(4, parent.level)
+                else min(3, len(match.group(1)) + 1) if match else min(3, parent.level)
             )
             body = match.group(2).strip() if match else re.sub(r"^[-*]\s*", "", line.strip()).strip()
             if not body:

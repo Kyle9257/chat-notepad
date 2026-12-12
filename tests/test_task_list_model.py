@@ -86,6 +86,20 @@ class TaskListModelStatusTests(unittest.TestCase):
 
             self.assertEqual([task.id for task in model.tasks], [parent.id, second.id, first.id])
 
+    def test_drag_reordering_moves_to_the_target_position_in_both_directions(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            service = NotepadService(Path(directory) / "notepad.json")
+            first = service.add("first")
+            second = service.add("second")
+            third = service.add("third")
+            model = TaskListModel(service)
+
+            model.moveTask(second.id, first.id)
+            self.assertEqual([task.id for task in model.tasks], [second.id, first.id, third.id])
+
+            model.moveTask(second.id, third.id)
+            self.assertEqual([task.id for task in model.tasks], [first.id, third.id, second.id])
+
 
 if __name__ == "__main__":
     unittest.main()

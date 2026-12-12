@@ -47,6 +47,10 @@ class TaskListModel(QAbstractListModel):
     def levelAt(self, row: int) -> int:
         return self.tasks[row].level if 0 <= row < len(self.tasks) else 1
 
+    @Slot(int, result=str)
+    def idAt(self, row: int) -> str:
+        return self.tasks[row].id if 0 <= row < len(self.tasks) else ""
+
     @Property(str, notify=fieldsChanged)
     def goal(self) -> str:
         return self._notepad.goal
@@ -215,37 +219,21 @@ class TaskListModel(QAbstractListModel):
         append_window_event(self.service.path, "task.removed", {"taskId": task_id})
 
     @Slot(str, str)
-    def moveTask(self, task_id: str, before_id: str) -> None:
-        if task_id == before_id:
+    def moveTask(self, task_id: str, target_id: str) -> None:
+        if task_id == target_id:
             return
         data = self.service.read()
         source = next((task for task in data.steps if task.id == task_id), None)
-        target = next((task for task in data.steps if task.id == before_id), None)
+        target = next((task for task in data.steps if task.id == target_id), None)
         if source is None or target is None or source.parent != target.parent:
             return
-
-        if source.parent:
-            data.steps.remove(source)
-            data.steps.insert(data.steps.index(target), source)
-        else:
-            groups: list[list[Task]] = []
-            for task in data.steps:
-                if not task.parent:
-                    groups.append([task])
-                else:
-                    parent_group = next((group for group in groups if group[0].id == task.parent), None)
-                    if parent_group is not None:
-                        parent_group.append(task)
-            source_group = next((group for group in groups if group[0].id == source.id), None)
-            target_group = next((group for group in groups if group[0].id == target.id), None)
-            if source_group is None or target_group is None:
-                return
-            groups.remove(source_group)
-            groups.insert(groups.index(target_group), source_group)
-            data.steps = [task for group in groups for task in group]
-
-        self.service.update(data)
-        self.reload()
+        siblings = [task for task in data.steps if task.parent == source.parent]
+        destination = next(
+            (index for index, task in enumerate(siblings) if task.id == target_id),
+            -1,
+        )
+        if destination >= 0:
+            self._move_task_to_sibling_index(task_id, destination)
 
     def _move_task_to_sibling_index(self, task_id: str, destination: int) -> bool:
         data = self.service.read()

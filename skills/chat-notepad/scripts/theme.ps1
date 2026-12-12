@@ -39,11 +39,10 @@ $FONT = 'Microsoft YaHei UI'
 
 # 任务分级配色：每一行按自己写规划时定的级别固定取色，与「当前执行到哪一行」无关。
 # bright 用于文字与光条，dim 用于呼吸暗端与待办态光条。
-# 1 级不设色（走默认灰阶），所以这里只定义 2–4 级。
+# 1 级不设色（走默认灰阶），所以这里只定义 2–3 级。
 $LvColors = @{
     2 = @{ bright = '#FBBF24'; dim = '#7C5A0F' }   # 中度：黄
-    3 = @{ bright = '#F87171'; dim = '#7F2A22' }   # 核心：橙红
-    4 = @{ bright = '#C084FC'; dim = '#5B2C6F' }   # 重构：紫
+    3 = @{ bright = '#F87171'; dim = '#7F2A22' }   # 高风险：红
 }
 function Get-LvColor([int]$lv, [string]$which) {
     if ($LvColors.ContainsKey($lv)) { return $LvColors[$lv][$which] }

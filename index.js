@@ -36,7 +36,7 @@ const BUNDLED_RANK = 600
 const INVOCATION = { modelInvocable: true, userInvocable: true }
 const SKILL_DESCRIPTION = '对话记事本：在对话旁弹出一个始终置顶的 Windows 桌面小窗，实时显示目标、待办分级与完成进度，'
   + '避免长对话里步骤被消息淹没。任务拆出 ≥4 步、跨多轮、多文件改造，或用户抱怨“步骤记不住 / 消息刷过去了 / 要往上翻”时主动开启；'
-  + '用户说“开启记事本 / 打开对话记事本 / 弹个记事本”时直接开启。每个对话独立窗口与独立数据，支持四级风险分级。'
+  + '用户说“开启记事本 / 打开对话记事本 / 弹个记事本”时直接开启。每个对话独立窗口与独立数据，支持三级风险分级。'
 
 /** 工具动作与 CLI 子命令的对应关系，同时是给模型看的动作清单。 */
 const ACTIONS = ['open', 'plan', 'add', 'sub', 'level', 'start', 'done', 'todo', 'note', 'list', 'close', 'windows']
@@ -109,11 +109,11 @@ const notepadTool = {
       tasks: {
         type: 'array',
         items: { type: 'string' },
-        description: 'plan 的顶层待办，一条一行；按风险加前缀：! 中度、!! 核心、!!! 重构，无前缀为一般。',
+        description: 'plan 的顶层待办，一条一行；按风险加前缀：! 中度、!! 高风险，无前缀为一般；旧的 !!! 前缀会按高风险处理。',
       },
       text: { type: 'string', description: 'add / sub / note 的正文；sub 时是子项文本。' },
       target: { type: 'string', description: 'sub / level / start / done / todo 的目标：条目 6 位 id 或一级序号。' },
-      level: { type: 'integer', enum: [1, 2, 3, 4], description: 'level 的目标分级：1 一般、2 中度、3 核心、4 重构。' },
+      level: { type: 'integer', enum: [1, 2, 3], description: 'level 的目标分级：1 一般、2 中度、3 高风险。' },
     },
   },
   output: {

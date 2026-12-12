@@ -97,9 +97,9 @@ function Add-SubSteps($d, [string]$parentKey, [string[]]$lines) {
     while ($insertAt -lt $arr.Count -and [string]$arr[$insertAt].parent -eq $parentId) { $insertAt++ }
 
     $hasDoing = @($arr | Where-Object { $_.status -eq 'doing' }).Count -gt 0
-    # 子项继承父项分级：父项是核心改动，补的前置工作按同级对待
+    # 子项继承父项分级：父项是高风险改动，补的前置工作按同级对待
     $plv = 1
-    try { $plv = [Math]::Min(4, [Math]::Max(1, [int]$parent.level)) } catch { }
+    try { $plv = [Math]::Min(3, [Math]::Max(1, [int]$parent.level)) } catch { }
     $ids = @()
     $newItems = @()
     foreach ($line in $lines) {
@@ -130,21 +130,21 @@ function Add-SubSteps($d, [string]$parentKey, [string[]]$lines) {
 }
 
 # ---------------- 任务分级辅助 ----------------
-# 行首 ! 前缀 = 分级：! 中度(2) !! 核心(3) !!! 重构(4)，缺省 1（一般）
+# 行首 ! 前缀 = 分级：! 中度(2) !! 高风险(3)，缺省 1（一般）；旧 !!! 仍归到 3
 function Split-LevelPrefix([string]$line) {
     $t = ([string]$line).Trim()
     $lv = 1
     if ($t -match '^(!{1,3})\s*(.+)$') {
-        $lv = $Matches[1].Length + 1
+        $lv = [Math]::Min(3, $Matches[1].Length + 1)
         $t = $Matches[2].Trim()
     }
     $t = $t -replace '^[-*]\s*', ''   # 兼容原有的 Markdown 列表前缀剥离
     return [pscustomobject]@{ level = $lv; text = $t.Trim() }
 }
 
-# list / GUI 共用的分级标记：2/3/4 级在编号前带 !、!!、!!!，与写入语法呼应
+# list / GUI 共用的分级标记：2/3 级在编号前带 ! / !!，与写入语法呼应
 function Get-LevelMarkText([int]$lv) {
-    switch ($lv) { 2 { '! ' } 3 { '!! ' } 4 { '!!! ' } default { '' } }
+    switch ($lv) { 2 { '! ' } 3 { '!! ' } default { '' } }
 }
 
 # qcmd 是 qcmd-use 的简写：AI 读输出的 TEXT 直接执行，等价于一键下发收藏指令
@@ -358,7 +358,7 @@ try {
     }
 
     'level' {
-        # 两种传法：`level <id|序号> <1-4>`（级别落在 $Text）或 `level "id 4"` 合写
+        # 两种传法：`level <id|序号> <1-3>`（级别落在 $Text）或 `level "id 3"` 合写
         $key = $Arg.Trim()
         $lvStr = $Text.Trim()
         if ([string]::IsNullOrWhiteSpace($lvStr) -and $key.Contains(' ')) {
@@ -367,11 +367,11 @@ try {
             $lvStr = $parts[1].Trim()
         }
         if ([string]::IsNullOrWhiteSpace($key) -or [string]::IsNullOrWhiteSpace($lvStr)) {
-            Write-Output 'ERROR: usage: level <id|一级序号> <1-4>'; exit 1
+            Write-Output 'ERROR: usage: level <id|一级序号> <1-3>'; exit 1
         }
         $lv = 0
-        if (-not [int]::TryParse($lvStr, [ref]$lv) -or $lv -lt 1 -or $lv -gt 4) {
-            Write-Output 'ERROR: level must be 1-4'; exit 1
+        if (-not [int]::TryParse($lvStr, [ref]$lv) -or $lv -lt 1 -or $lv -gt 3) {
+            Write-Output 'ERROR: level must be 1-3'; exit 1
         }
         $s = Resolve-Index $key
         if (-not $s) { Write-Output "NOT_FOUND: $key"; exit 1 }

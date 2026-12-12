@@ -10,7 +10,7 @@ DeepSeek Harness 里用 `chat_notepad` 工具；其他 host 用同一个便携�
 | `plan` | `goal`、`tasks[]` | `goal "<目标>"` + `addmany`（多行文本一次传入） |
 | `add` | `text` | `add "<文本>"` |
 | `sub` | `target`、`text` | `sub <id\|序号> "<文本>"` |
-| `level` | `target`、`level` | `level <id\|序号> <1-4>` |
+| `level` | `target`、`level` | `level <id\|序号> <1-3>` |
 | `start` | `target` | `do <id\|序号>` |
 | `done` | `target` | `done <id\|序号>` |
 | `todo` | `target` | `todo <id\|序号>` |
@@ -62,6 +62,6 @@ DATA: C:\Users\<user>\AppData\Local\ChatNotepad\data\sessions\d9245d6c.json
 ```
 
 - `status` 只有 `todo` / `doing` / `done` 三种；读入时非法值按 `todo` 处理。
-- `level` 1–4，越界会被夹到区间内。
+- `level` 1–3；旧数据中的 4 会归一到 3，越界输入会被拒绝。
 - `parent` 为空表示顶层条目；指向不存在的顶层条目时会被当作顶层。
 - 同目录下的 `.pid`、`.lock`、`.close`、`.tab` 是窗口协调文件，不要手写。

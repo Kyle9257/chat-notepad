@@ -19,11 +19,12 @@ ColumnLayout {
     property color borderColor: "#363b43"
     property color inputColor: "#1a1c20"
     property color activeTaskColor: "#262b36"
-    property var riskColors: ["#58bd78", "#e5b94f", "#f0846b", "#c084fc"]
+    property var riskColors: ["#58bd78", "#e5b94f", "#f0846b"]
     property string actionNotice: ""
     property int newTaskLevel: 1
     property string subtaskParentId: ""
     property int subtaskLevel: 1
+    property string draggedTaskId: ""
 
     Layout.fillWidth: true
     Layout.fillHeight: true
@@ -63,7 +64,9 @@ ColumnLayout {
             required property int level
             required property string parentId
             property var levelColors: page.riskColors
-            readonly property int riskColorIndex: Math.max(0, Math.min(3, taskRow.level - 1))
+            property real dragStartX: 0
+            property real dragStartY: 0
+            readonly property int riskColorIndex: Math.max(0, Math.min(2, taskRow.level - 1))
 
             width: taskList.width - (taskRow.parentId ? 20 : 0)
             x: taskRow.parentId ? 20 : 0
@@ -152,6 +155,7 @@ ColumnLayout {
             }
             MouseArea {
                 anchors.fill: parent
+                z: 10
                 acceptedButtons: Qt.RightButton
                 onClicked: {
                     taskList.currentIndex = taskRow.index
@@ -161,40 +165,96 @@ ColumnLayout {
             DragHandler {
                 id: reorderHandler
                 acceptedButtons: Qt.LeftButton
+                xAxis.enabled: false
+                onActiveChanged: {
+                    if (active) {
+                        taskRow.dragStartX = taskRow.x
+                        taskRow.dragStartY = taskRow.y
+                        page.draggedTaskId = taskRow.taskId
+                    } else {
+                        const scenePosition = reorderHandler.centroid.scenePosition
+                        const listPosition = taskList.mapFromItem(
+                            null, scenePosition.x, scenePosition.y)
+                        const sourceId = taskRow.taskId
+                        taskRow.x = taskRow.dragStartX
+                        taskRow.y = taskRow.dragStartY
+                        page.draggedTaskId = ""
+                        taskList.forceLayout()
+                        const targetIndex = taskList.indexAt(
+                            listPosition.x + taskList.contentX,
+                            listPosition.y + taskList.contentY)
+                        const targetId = page.modelBridge.idAt(targetIndex)
+                        if (targetId && targetId !== sourceId)
+                            page.modelBridge.moveTask(sourceId, targetId)
+                    }
+                }
             }
             Menu {
                 id: rowMenu
+                implicitWidth: 176
+                padding: 5
+                background: Rectangle {
+                    color: page.surfaceColor
+                    radius: 6
+                    border.width: 1
+                    border.color: page.borderColor
+                }
                 MenuItem {
                     text: "新增子项"
                     enabled: !taskRow.parentId
                     onTriggered: page.openSubtaskDialog(taskRow.taskId, taskRow.level)
+                    contentItem: Text {
+                        text: parent.text
+                        color: parent.enabled ? page.primaryText : page.mutedText
+                        font.pixelSize: 12 * page.fontZoom
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                    background: Rectangle {
+                        radius: 4
+                        color: parent.highlighted ? page.panel : "transparent"
+                    }
                 }
-                MenuSeparator { }
+                MenuSeparator {
+                    contentItem: Rectangle {
+                        implicitHeight: 1
+                        color: page.borderColor
+                    }
+                }
                 MenuItem {
                     text: "置顶"
                     enabled: page.modelBridge.canMoveTaskUp(taskRow.taskId)
                     onTriggered: page.modelBridge.moveTaskToTop(taskRow.taskId)
+                    contentItem: Text {
+                        text: parent.text
+                        color: parent.enabled ? page.primaryText : page.mutedText
+                        font.pixelSize: 12 * page.fontZoom
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                    background: Rectangle { radius: 4; color: parent.highlighted ? page.panel : "transparent" }
                 }
                 MenuItem {
                     text: "上移"
                     enabled: page.modelBridge.canMoveTaskUp(taskRow.taskId)
                     onTriggered: page.modelBridge.moveTaskUp(taskRow.taskId)
+                    contentItem: Text {
+                        text: parent.text
+                        color: parent.enabled ? page.primaryText : page.mutedText
+                        font.pixelSize: 12 * page.fontZoom
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                    background: Rectangle { radius: 4; color: parent.highlighted ? page.panel : "transparent" }
                 }
                 MenuItem {
                     text: "下移"
                     enabled: page.modelBridge.canMoveTaskDown(taskRow.taskId)
                     onTriggered: page.modelBridge.moveTaskDown(taskRow.taskId)
-                }
-            }
-            Drag.source: taskRow
-            Drag.active: reorderHandler.active
-            Drag.keys: ["chat-notepad-task"]
-            DropArea {
-                anchors.fill: parent
-                keys: ["chat-notepad-task"]
-                onDropped: (drop) => {
-                    if (drop.source && drop.source.taskId)
-                        page.modelBridge.moveTask(drop.source.taskId, taskRow.taskId)
+                    contentItem: Text {
+                        text: parent.text
+                        color: parent.enabled ? page.primaryText : page.mutedText
+                        font.pixelSize: 12 * page.fontZoom
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                    background: Rectangle { radius: 4; color: parent.highlighted ? page.panel : "transparent" }
                 }
             }
         }
@@ -223,7 +283,7 @@ ColumnLayout {
             spacing: 2
             ButtonGroup { id: newTaskLevelGroup }
             Repeater {
-                model: ["一般", "中度", "核心", "重构"]
+                model: ["一般", "中度", "高风险"]
                 delegate: ToolButton {
                     id: levelButton
                     required property int index
@@ -385,7 +445,7 @@ ColumnLayout {
             RowLayout {
                 spacing: 6
                 Repeater {
-                    model: ["一般", "中度", "核心", "重构"]
+                    model: ["一般", "中度", "高风险"]
                     delegate: Button {
                         id: subtaskLevelButton
                         required property int index

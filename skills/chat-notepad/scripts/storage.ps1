@@ -67,9 +67,9 @@ function Get-NotepadData {
             # parent 为空 = 一级；非空必须指向前面出现过的一级 id，否则降为一级，避免孤儿和三级嵌套
             $par = ([string]$s.parent).Trim()
             if ($par -ne '' -and ($par -eq $rawId -or -not $topIds.ContainsKey($par))) { $par = '' }
-            # 任务分级 1-4：缺省 / 越界 / 非法都归一化为 1，老数据天然兼容
+            # 任务分级 1-3：旧数据的第 4 级压到最高级 3
             $lv = 1
-            try { $lv = [Math]::Min(4, [Math]::Max(1, [int]$s.level)) } catch { }
+            try { $lv = [Math]::Min(3, [Math]::Max(1, [int]$s.level)) } catch { }
             $arr += [pscustomobject]@{ id = $sid; text = [string]$s.text; status = $st; parent = $par; level = $lv }
             if ($par -eq '') { $topIds[$sid] = $true }
         }
