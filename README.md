@@ -7,7 +7,7 @@
 ## 特点
 
 - **实时同步**：Agent 与用户对任务的更新会同步反映在清单中，减少进度遗漏。
-- **Agent 状态**：DeepSeek Harness 下显示当前会话绑定、工作区和近期执行状态；窗口任务编辑也会经结构化事件回传到插件。
+- **Agent 状态**：DeepSeek Harness 下显示当前会话绑定、工作区和近期执行状态；窗口修改会排入所属 Agent 的下一步上下文。
 - **对话隔离**：每个对话独立保存任务与速记，多个任务并行时互不干扰。
 - **进度清晰**：待办状态、任务等级与完成进度一目了然，便于快速掌握当前重点。
 - **随时跟进**：置顶窗口、速记和快捷命令让任务上下文在长对话中保持触手可及。
@@ -34,7 +34,7 @@ dsh plugin --profile <你的 profile> add github:Kyle9257/chat-notepad
 2. 解压后运行包内 `install_portable.ps1`，版本装进 `%LOCALAPPDATA%\ChatNotepad\versions`，并写好稳定启动器 `%LOCALAPPDATA%\ChatNotepad\chat-notepad.cmd`。
 3. 装在别处时设置 `CHAT_NOTEPAD_EXE` 指向 `chat-notepad.exe`。
 
-DeepSeek Harness 插件从 `exec.agent.session.id` 绑定真实对话，并监听宿主会话事件及 Agent 流状态。任务和速记仍由 Agent 通过 `chat_notepad` 工具显式规划/更新；宿主生命周期同步展示请求与执行状态，不会擅自把窗口操作发送为聊天消息。
+DeepSeek Harness 插件从 `exec.agent.session.id` 绑定真实对话，并监听宿主会话事件及 Agent 流状态。窗口中的任务、目标和速记修改会作为带插件来源标记的上下文消息注入该会话的 next-step inbox；这会在 Agent 下一步运行时生效，不会自动唤醒或打断当前对话。
 
 自行构建：`python -m venv .venv` → `.venv\Scripts\python -m pip install -e .[build]` → `scripts\build_windows.ps1`。
 

@@ -36,6 +36,16 @@ class NotepadServiceLevelTests(unittest.TestCase):
                 ["plain", "general", "key change", "refactor"],
             )
 
+    def test_explicit_level_avoids_requiring_a_prefix(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            service = NotepadService(Path(directory) / "notepad.json")
+
+            parent = service.add("parent", 3)
+            child = service.add_subtasks(parent.id, ["child"], 2)[0]
+
+            self.assertEqual((parent.text, parent.level), ("parent", 3))
+            self.assertEqual((child.text, child.level), ("child", 2))
+
 
 if __name__ == "__main__":
     unittest.main()

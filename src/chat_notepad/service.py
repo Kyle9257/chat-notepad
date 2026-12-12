@@ -118,15 +118,18 @@ class NotepadService:
             data.session = self.session
         save_notepad(self.path, data)
 
-    def add(self, text: str) -> Task:
+    def add(self, text: str, level: int | None = None) -> Task:
         match = re.match(r"^([!！]{1,3})\s*(.+)$", text.strip())
-        level = min(4, len(match.group(1)) + 1) if match else 1
+        parsed_level = min(4, len(match.group(1)) + 1) if match else 1
+        if level is not None and not 1 <= level <= 4:
+            raise ValueError("level must be 1-4")
+        task_level = level if level is not None else parsed_level
         body = match.group(2).strip() if match else re.sub(r"^[-*]\s*", "", text.strip()).strip()
         if not body:
             raise ValueError("missing task text")
         data = self.read()
         status = "todo" if any(item.status == "doing" for item in data.steps) else "doing"
-        task = Task(secrets.token_hex(3), body, status, "", level)
+        task = Task(secrets.token_hex(3), body, status, "", task_level)
         data.steps.append(task)
         self.update(data)
         return task
@@ -216,7 +219,14 @@ class NotepadService:
         self.update(data)
         return task
 
-    def add_subtasks(self, parent_key: str, lines: Iterable[str]) -> list[Task]:
+    def add_subtasks(
+        self,
+        parent_key: str,
+        lines: Iterable[str],
+        level: int | None = None,
+    ) -> list[Task]:
+        if level is not None and not 1 <= level <= 4:
+            raise ValueError("level must be 1-4")
         data = self.read()
         parent = self.resolve(parent_key, data)
         if parent.parent:
@@ -229,11 +239,15 @@ class NotepadService:
         new_tasks: list[Task] = []
         for line in lines:
             match = re.match(r"^([!！]{1,3})\s*(.+)$", line.strip())
-            level = min(4, len(match.group(1)) + 1) if match else min(4, parent.level)
+            task_level = (
+                level
+                if level is not None
+                else min(4, len(match.group(1)) + 1) if match else min(4, parent.level)
+            )
             body = match.group(2).strip() if match else re.sub(r"^[-*]\s*", "", line.strip()).strip()
             if not body:
                 continue
-            new_tasks.append(Task(secrets.token_hex(3), body, "todo" if has_doing else "doing", parent.id, level))
+            new_tasks.append(Task(secrets.token_hex(3), body, "todo" if has_doing else "doing", parent.id, task_level))
             has_doing = True
         data.steps[insert_at:insert_at] = new_tasks
         self.update(data)

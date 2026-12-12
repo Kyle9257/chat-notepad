@@ -50,8 +50,41 @@ class TaskListModelStatusTests(unittest.TestCase):
 
             events = Path(str(path) + ".events.jsonl").read_text(encoding="utf-8").splitlines()
             event = json.loads(events[-1])
+            self.assertRegex(event["id"], r"^[0-9a-f]{32}$")
             self.assertEqual(event["type"], "task.status.changed")
             self.assertEqual(event["payload"], {"taskId": task.id, "status": "done"})
+
+    def test_context_menu_reordering_keeps_parent_groups_together(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            service = NotepadService(Path(directory) / "notepad.json")
+            first = service.add("first")
+            child = service.add_subtasks(first.id, ["child"])[0]
+            second = service.add("second")
+            third = service.add("third")
+            model = TaskListModel(service)
+
+            model.moveTaskToTop(third.id)
+            self.assertEqual([task.id for task in model.tasks], [third.id, first.id, child.id, second.id])
+
+            model.moveTaskDown(first.id)
+            self.assertEqual([task.id for task in model.tasks], [third.id, second.id, first.id, child.id])
+
+            model.moveTaskUp(first.id)
+            self.assertEqual([task.id for task in model.tasks], [third.id, first.id, child.id, second.id])
+
+    def test_child_reordering_stays_within_its_parent(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            service = NotepadService(Path(directory) / "notepad.json")
+            parent = service.add("parent")
+            first = service.add_subtasks(parent.id, ["first"])[0]
+            second = service.add_subtasks(parent.id, ["second"])[0]
+            model = TaskListModel(service)
+
+            self.assertTrue(model.canMoveTaskDown(first.id))
+            self.assertFalse(model.canMoveTaskUp(first.id))
+            model.moveTaskDown(first.id)
+
+            self.assertEqual([task.id for task in model.tasks], [parent.id, second.id, first.id])
 
 
 if __name__ == "__main__":

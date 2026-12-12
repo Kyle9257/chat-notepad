@@ -19,8 +19,11 @@ ColumnLayout {
     property color borderColor: "#363b43"
     property color inputColor: "#1a1c20"
     property color activeTaskColor: "#262b36"
-    property var riskColors: ["#58bd78", "#e5b94f", "#f0846b"]
+    property var riskColors: ["#58bd78", "#e5b94f", "#f0846b", "#c084fc"]
     property string actionNotice: ""
+    property int newTaskLevel: 1
+    property string subtaskParentId: ""
+    property int subtaskLevel: 1
 
     Layout.fillWidth: true
     Layout.fillHeight: true
@@ -60,7 +63,7 @@ ColumnLayout {
             required property int level
             required property string parentId
             property var levelColors: page.riskColors
-            readonly property int riskColorIndex: Math.max(0, Math.min(2, taskRow.level - 1))
+            readonly property int riskColorIndex: Math.max(0, Math.min(3, taskRow.level - 1))
 
             width: taskList.width - (taskRow.parentId ? 20 : 0)
             x: taskRow.parentId ? 20 : 0
@@ -147,6 +150,42 @@ ColumnLayout {
                     page.modelBridge.setStatus(taskRow.taskId, "done")
                 }
             }
+            MouseArea {
+                anchors.fill: parent
+                acceptedButtons: Qt.RightButton
+                onClicked: {
+                    taskList.currentIndex = taskRow.index
+                    rowMenu.popup()
+                }
+            }
+            DragHandler {
+                id: reorderHandler
+                acceptedButtons: Qt.LeftButton
+            }
+            Menu {
+                id: rowMenu
+                MenuItem {
+                    text: "新增子项"
+                    enabled: !taskRow.parentId
+                    onTriggered: page.openSubtaskDialog(taskRow.taskId, taskRow.level)
+                }
+                MenuSeparator { }
+                MenuItem {
+                    text: "置顶"
+                    enabled: page.modelBridge.canMoveTaskUp(taskRow.taskId)
+                    onTriggered: page.modelBridge.moveTaskToTop(taskRow.taskId)
+                }
+                MenuItem {
+                    text: "上移"
+                    enabled: page.modelBridge.canMoveTaskUp(taskRow.taskId)
+                    onTriggered: page.modelBridge.moveTaskUp(taskRow.taskId)
+                }
+                MenuItem {
+                    text: "下移"
+                    enabled: page.modelBridge.canMoveTaskDown(taskRow.taskId)
+                    onTriggered: page.modelBridge.moveTaskDown(taskRow.taskId)
+                }
+            }
             Drag.source: taskRow
             Drag.active: reorderHandler.active
             Drag.keys: ["chat-notepad-task"]
@@ -174,11 +213,48 @@ ColumnLayout {
             id: newTask
             Layout.fillWidth: true
             Layout.preferredHeight: 34
-            placeholderText: "添加：无前缀-绿 / !-黄 / !!-红"
+            placeholderText: "添加待办事项"
             color: page.primaryText
             placeholderTextColor: page.mutedText
             onAccepted: page.addCurrentTask()
             background: Rectangle { color: page.inputColor; border.color: page.borderColor; radius: 6 }
+        }
+        RowLayout {
+            spacing: 2
+            ButtonGroup { id: newTaskLevelGroup }
+            Repeater {
+                model: ["一般", "中度", "核心", "重构"]
+                delegate: ToolButton {
+                    id: levelButton
+                    required property int index
+                    required property string modelData
+                    checkable: true
+                    checked: index + 1 === page.newTaskLevel
+                    ButtonGroup.group: newTaskLevelGroup
+                    Layout.preferredWidth: 26
+                    Layout.preferredHeight: 34
+                    onClicked: page.newTaskLevel = index + 1
+                    ToolTip.visible: hovered
+                    ToolTip.text: modelData
+                    contentItem: Item {
+                        Rectangle {
+                            width: 10
+                            height: 10
+                            radius: 5
+                            anchors.centerIn: parent
+                            color: page.riskColors[levelButton.index]
+                            border.width: levelButton.checked ? 2 : 0
+                            border.color: page.primaryText
+                        }
+                    }
+                    background: Rectangle {
+                        radius: 4
+                        color: levelButton.checked ? page.panel : "transparent"
+                        border.width: levelButton.checked ? 1 : 0
+                        border.color: page.riskColors[levelButton.index]
+                    }
+                }
+            }
         }
         ToolButton {
             text: "+"
@@ -280,6 +356,58 @@ ColumnLayout {
         onTriggered: page.actionNotice = ""
     }
 
+    Dialog {
+        id: subtaskDialog
+        anchors.centerIn: parent
+        modal: true
+        title: "新增子项"
+        standardButtons: Dialog.Ok | Dialog.Cancel
+        onAccepted: {
+            if (subtaskText.text.trim()) {
+                page.modelBridge.addSubtask(page.subtaskParentId, subtaskText.text, page.subtaskLevel)
+                page.showActionNotice("已新增子项")
+            }
+            subtaskText.clear()
+        }
+        onRejected: subtaskText.clear()
+
+        contentItem: ColumnLayout {
+            spacing: 10
+            TextField {
+                id: subtaskText
+                Layout.preferredWidth: 300
+                placeholderText: "子项内容"
+                color: page.primaryText
+                placeholderTextColor: page.mutedText
+                background: Rectangle { color: page.inputColor; border.color: page.borderColor; radius: 6 }
+                onAccepted: subtaskDialog.accept()
+            }
+            RowLayout {
+                spacing: 6
+                Repeater {
+                    model: ["一般", "中度", "核心", "重构"]
+                    delegate: Button {
+                        id: subtaskLevelButton
+                        required property int index
+                        required property string modelData
+                        text: modelData
+                        checkable: true
+                        checked: index + 1 === page.subtaskLevel
+                        onClicked: page.subtaskLevel = index + 1
+                        palette.buttonText: page.riskColors[index]
+                        background: Rectangle {
+                            radius: 4
+                            color: subtaskLevelButton.checked ? page.panel : page.surfaceColor
+                            border.width: 1
+                            border.color: subtaskLevelButton.checked
+                                ? page.riskColors[subtaskLevelButton.index] : page.borderColor
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     Timer {
         id: noteSave
         interval: 300
@@ -296,8 +424,16 @@ ColumnLayout {
     }
 
     function addCurrentTask() {
-        modelBridge.addTask(newTask.text)
+        modelBridge.addTask(newTask.text, newTaskLevel)
         newTask.clear()
+        newTask.forceActiveFocus()
+    }
+
+    function openSubtaskDialog(parentId, level) {
+        subtaskParentId = parentId
+        subtaskLevel = level
+        subtaskDialog.open()
+        subtaskText.forceActiveFocus()
     }
 
     function showActionNotice(message) {

@@ -35,9 +35,9 @@ ApplicationWindow {
         ? ["#293a2f", "#3b3527", "#3d2e2c", "#382e42"][doingLevel - 1]
         : ["#edf6f0", "#fbf4e6", "#fbefed", "#f3ecf9"][doingLevel - 1]
     property var riskColors: darkAppearance
-        ? ["#58bd78", "#e5b94f", "#f0846b"]
-        : ["#26834a", "#a36a00", "#c44f3b"]
-    property color accent: riskColors[Math.max(0, Math.min(2, doingLevel - 1))]
+        ? ["#58bd78", "#e5b94f", "#f0846b", "#c084fc"]
+        : ["#26834a", "#a36a00", "#c44f3b", "#7e3bb5"]
+    property color accent: riskColors[Math.max(0, Math.min(3, doingLevel - 1))]
     property int activeTab: 0
     property bool collapsed: false
     property int expandedHeight: 816
@@ -73,7 +73,7 @@ ApplicationWindow {
                 break
             }
         }
-        doingLevel = Math.min(3, level)
+        doingLevel = Math.min(4, level)
     }
 
     function setZoom(target) {

@@ -11,6 +11,7 @@
 
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import { dataDirectory, INSTALL_HINT, resolveExecutable, runForConversation, syncContext } from './lib/desktop-cli.js'
 import { contextPayload, requireConversationContext } from './lib/host-context.js'
 import { registerSessionSync } from './lib/session-sync.js'
@@ -19,7 +20,7 @@ import { registerWindowEventBridge } from './lib/window-events.js'
 /** Cordis 插件名。 */
 export const name = 'chat-notepad'
 /** 需要的能力：skill 目录 + 工具注册表。 */
-export const inject = ['skills', 'tools', 'sessions']
+export const inject = ['skills', 'tools', 'sessions', 'agents']
 
 /** Skill 名（kebab-case，DSH 的 skill 命名规则）。 */
 const SKILL_NAME = 'chat-notepad'
@@ -208,6 +209,9 @@ export function apply(ctx) {
   const executable = resolveExecutable()
   if (executable) {
     ctx.effect(() => registerSessionSync(ctx, executable), 'chat-notepad: conversation lifecycle sync')
-    ctx.effect(() => registerWindowEventBridge(ctx, dataDirectory()), 'chat-notepad: desktop window events')
+    ctx.effect(
+      () => registerWindowEventBridge(ctx, dataDirectory(), createUserMessage),
+      'chat-notepad: desktop window events',
+    )
   }
 }

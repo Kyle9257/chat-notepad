@@ -198,10 +198,10 @@ class TaskListModel(QAbstractListModel):
         self.reload()
         append_window_event(self.service.path, "task.level.changed", {"taskId": task_id, "level": level})
 
-    @Slot(str, str)
-    def addSubtask(self, parent_id: str, text: str) -> None:
+    @Slot(str, str, int)
+    def addSubtask(self, parent_id: str, text: str, level: int) -> None:
         if text.strip():
-            tasks = self.service.add_subtasks(parent_id, [text])
+            tasks = self.service.add_subtasks(parent_id, [text], level)
             self.reload()
             for task in tasks:
                 append_window_event(self.service.path, "task.added", {"taskId": task.id, "parentId": parent_id})
@@ -247,10 +247,78 @@ class TaskListModel(QAbstractListModel):
         self.service.update(data)
         self.reload()
 
+    def _move_task_to_sibling_index(self, task_id: str, destination: int) -> bool:
+        data = self.service.read()
+        source = next((task for task in data.steps if task.id == task_id), None)
+        if source is None:
+            return False
+        siblings = [task for task in data.steps if task.parent == source.parent]
+        current = next((index for index, task in enumerate(siblings) if task.id == task_id), -1)
+        destination = max(0, min(destination, len(siblings) - 1))
+        if current < 0 or current == destination:
+            return False
+
+        siblings.insert(destination, siblings.pop(current))
+        if source.parent:
+            positions = [
+                index for index, task in enumerate(data.steps)
+                if task.parent == source.parent
+            ]
+            for index, task in zip(positions, siblings):
+                data.steps[index] = task
+        else:
+            groups = {
+                task.id: [task] + [child for child in data.steps if child.parent == task.id]
+                for task in siblings
+            }
+            data.steps = [task for sibling in siblings for task in groups[sibling.id]]
+
+        self.service.update(data)
+        self.reload()
+        append_window_event(
+            self.service.path,
+            "task.moved",
+            {"taskId": task_id, "position": destination},
+        )
+        return True
+
+    def _sibling_position(self, task_id: str) -> tuple[int, int]:
+        task = next((item for item in self.tasks if item.id == task_id), None)
+        if task is None:
+            return -1, 0
+        siblings = [item for item in self.tasks if item.parent == task.parent]
+        return next((index for index, item in enumerate(siblings) if item.id == task_id), -1), len(siblings)
+
+    @Slot(str, result=bool)
+    def canMoveTaskUp(self, task_id: str) -> bool:
+        position, _ = self._sibling_position(task_id)
+        return position > 0
+
+    @Slot(str, result=bool)
+    def canMoveTaskDown(self, task_id: str) -> bool:
+        position, count = self._sibling_position(task_id)
+        return 0 <= position < count - 1
+
     @Slot(str)
-    def addTask(self, text: str) -> None:
+    def moveTaskToTop(self, task_id: str) -> None:
+        self._move_task_to_sibling_index(task_id, 0)
+
+    @Slot(str)
+    def moveTaskUp(self, task_id: str) -> None:
+        position, _ = self._sibling_position(task_id)
+        if position > 0:
+            self._move_task_to_sibling_index(task_id, position - 1)
+
+    @Slot(str)
+    def moveTaskDown(self, task_id: str) -> None:
+        position, count = self._sibling_position(task_id)
+        if 0 <= position < count - 1:
+            self._move_task_to_sibling_index(task_id, position + 1)
+
+    @Slot(str, int)
+    def addTask(self, text: str, level: int) -> None:
         if text.strip():
-            self.service.add(text)
+            self.service.add(text, level)
             self.reload()
 
     @Slot()
