@@ -55,7 +55,7 @@ Rectangle {
             smooth: true
         }
         Label {
-            text: "v2.2.0"
+            text: "v2.3.0"
             color: header.secondaryText
             font.pixelSize: 14 * header.fontZoom
             Layout.fillWidth: true
